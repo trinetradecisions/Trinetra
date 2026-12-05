@@ -95,6 +95,9 @@ export default async function DashboardPage() {
           <h2 className="self-start text-sm font-semibold">Placement readiness</h2>
           <ScoreRing value={overall} size={150} label="readiness" />
           <p className="text-xs text-muted">Aptitude and mock interviews combined. Interviews count more once you have done some.</p>
+          <Link href="/review" className="mt-1 text-sm font-semibold text-brand hover:underline">
+            Read your honest review
+          </Link>
         </Card>
 
         <Card className="flex flex-col items-center gap-1">

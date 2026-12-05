@@ -66,7 +66,7 @@ npm install
 npm run dev -- -p 3107
 ```
 
-Pages: `/` (landing, static), `/placement-test` (public explainer, static), `/login`, `/dashboard`, `/profile`, `/aptitude`, `/interview`, `/reports`, `/reports/[id]`.
+Pages: `/` (landing, static), `/placement-test` (public explainer, static), `/login`, `/dashboard`, `/profile`, `/aptitude`, `/interview`, `/reports`, `/reports/[id]`, `/review`.
 SEO files: `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest`, `/opengraph-image`.
 
 ### Environment (`web/.env.local`, see `.env.local.example`)
@@ -115,6 +115,7 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 | `app/(app)/aptitude`, `components/AptitudeRunner.tsx` | Diagnostic funnel: stage cards (stage 2 unlocks after stage 1, shows the routed track), radar, runner (case/situation box, per-section progress), results + review, "Continue to stage 2". |
 | `app/(app)/interview`, `components/InterviewRoom.tsx` | Loads profile/past/readiness on the server, runs `Interview`, then opens `/reports/[id]`. |
 | `app/(app)/reports`, `app/(app)/reports/[id]` | Interview history and one report. |
+| `app/(app)/review`, `components/ReviewView.tsx`, `lib/review.ts`, `app/api/review` | "Your review": honest profile review (1–5 per area), strengths, what to work on with remedies, roles that suit you (fit 0–100), 4-week plan. `buildReview` asks Gemini (smart tier, 15 s hedge, 50 s deadline) and falls back to `ruleReview`. Saved one row per student in `reviews`; `reviewBasis` fingerprints the inputs so the page can say it is out of date. Works without the table (just not cached). |
 | `components/ui.tsx` | Design system pieces (Button, Card, PageHeader, Field, Badge, ScoreRing, Meter, Notice, Logo, **RadarChart** + `readinessAxes`). |
 | `components/Interview.tsx` | **The live interview loop** (see §7). Start card, full-screen room (orb, captions card, progress, level), text-mode fallback, Skip, End. |
 | `components/Orb.tsx` | Canvas "Jarvis" orb; colour by mode, reacts to audio level. |
@@ -127,7 +128,7 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 | `lib/types.ts`, `lib/validate.ts`, `lib/metrics.ts` | Shared types, request validation, speaking metrics (wpm, fillers). |
 | `lib/supabase/{env,client,server}.ts` | Env check, browser client, server client + `createAdminClient` + `getUser` + `requireUser`. |
 | `lib/db.ts` | Table row types, `STREAMS`/`STREAM_LABEL`, `TRACKS`/`TRACK_LABEL`/`TRACK_NOTE`, `Stage`, `LEVEL_LABEL`, `SECTION_LABEL`. |
-| `lib/data.ts` (server) | `loadStudent`, `recentInterviews`, `pastMemory`, `toEngineProfile`, `interviewContext`, `profileCompleteness`. |
+| `lib/data.ts` (server) | `loadStudent`, `recentInterviews`, `pastMemory`, `toEngineProfile`, `interviewContext`, `profileCompleteness`, `reviewInput`. |
 | `lib/resume.ts` (server) | `checkPdf`, `extractPdfText` (pdf-parse), `parseResumePdf` (text → Gemini with a JSON schema; scanned → Gemini vision OCR), `normaliseParsed`. |
 | `lib/aptitude.ts` (server) | Two-stage adaptive engine (IRT/EAP, item pick, stage results), `routeTrack` (target role → stream → branch), `diagnosticScore`, `interviewLevel`, `focusAreas`. |
 | `data/aptitude.ts`, `data/domain.ts` (server) | Stage 1 bank (59 items: quant, logical, verbal, 14 SJT) and stage 2 banks (68 items: software 15, core 14, business 12, finance 12, people 12). |
@@ -192,6 +193,7 @@ Docs: `docs/ARCHITECTURE.md` (platform architecture), `SPEC.md` (original MVP sp
 
 Newest first. One line per change, written by whoever made it.
 
+- 2026-12-05: **Your review** (`/review`, nav item, links from the test result and dashboard): honest profile review, strengths, what to work on with remedies, suitable roles with fit and gaps, 4-week plan. New migration `20261205020000_reviews.sql` (owner must run it). `generateJson` gained `hedgeMs` and `deadlineMs` options (a test review took 141 s through the smart fallback chain; now ~8 s).
 - 2026-12-05: Second Vercel 404: the project's Framework Preset was "Other" (set at import, when the root had no app), so only `web/public` was served. Added `web/vercel.json` with `"framework": "nextjs"`.
 
 - 2026-12-05: **Vercel deployment ready.** First deploy 404'd because Vercel built the repo root (the app is in `web/`): Root Directory must be `web` (see `docs/DEPLOY.md` for env vars and Supabase redirect URLs). `next.config.ts` now traces the pdf.js worker + `@napi-rs/canvas` into `/api/resume/parse`; `SITE_URL` falls back to `VERCEL_PROJECT_PRODUCTION_URL`.

@@ -169,3 +169,27 @@ export interface InterviewListRow {
 }
 
 export const LEVEL_LABEL: Record<1 | 2 | 3, string> = { 1: "Foundation", 2: "Standard", 3: "Stretch" };
+
+/* ───────────────────────────── Personal review ("Your review" page) */
+
+export type ReviewPriority = "high" | "medium" | "low";
+export interface ReviewData {
+  /** Overall honest verdict. */
+  verdict: { readiness: "Ready" | "Almost ready" | "Needs work"; headline: string; summary: string };
+  /** Honest review of the profile itself, area by area (rating 1-5). */
+  profile_review: { area: string; rating: number; comment: string }[];
+  strengths: { title: string; evidence: string }[];
+  improve: { title: string; why: string; priority: ReviewPriority; remedies: string[]; time: string }[];
+  roles: { role: string; track: Track; fit: number; why: string; gap: string; is_target: boolean }[];
+  /** A short week-by-week plan (usually 4 weeks). */
+  plan: { week: string; focus: string; tasks: string[] }[];
+  /** What the review was based on, shown to the student. */
+  based_on: string[];
+}
+export interface ReviewRow {
+  user_id: string;
+  data: ReviewData;
+  basis: string;
+  provider: "gemini" | "rules";
+  created_at: string;
+}

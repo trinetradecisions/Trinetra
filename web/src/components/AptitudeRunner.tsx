@@ -241,6 +241,9 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
               <ButtonLink href="/aptitude" variant="secondary" onClick={() => setPhase("intro")}>
                 All stages
               </ButtonLink>
+              <ButtonLink href="/review" variant="secondary">
+                See your full review
+              </ButtonLink>
               {showNextStage ? (
                 <Button onClick={() => start("domain", false)} disabled={!!busy}>
                   {busy === "domain" ? "Starting…" : "Continue to stage 2"}

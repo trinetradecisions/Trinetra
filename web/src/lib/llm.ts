@@ -41,6 +41,10 @@ interface JsonOptions {
   temperature?: number;
   /** JSON Schema the reply must follow (Gemini structured output: the model cannot return invalid JSON). */
   schema?: Record<string, unknown>;
+  /** Start the next model in parallel if no reply after this many ms (default: tier setting). */
+  hedgeMs?: number;
+  /** Give up after this many ms in total (callers fall back to offline logic). */
+  deadlineMs?: number;
 }
 
 async function post(model: string, key: string, body: unknown, think: boolean, tier: Tier, signal?: AbortSignal) {
@@ -106,7 +110,7 @@ export async function generateJson<T>(system: string, user: string, opts: JsonOp
   const t0 = Date.now();
   const tried: string[] = [];
   const errors: string[] = [];
-  const hedge = HEDGE_MS[tier];
+  const hedge = opts.hedgeMs ?? HEDGE_MS[tier];
   const stop = new AbortController();
 
   const result = await new Promise<{ value: T } | null>((resolve) => {
@@ -156,6 +160,15 @@ export async function generateJson<T>(system: string, user: string, opts: JsonOp
     };
     launch();
     if (hedge) timer = setTimeout(() => !done && launch(), hedge);
+    if (opts.deadlineMs)
+      setTimeout(() => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        errors.push(`deadline ${opts.deadlineMs} ms`);
+        stop.abort();
+        resolve(null);
+      }, opts.deadlineMs);
   });
 
   if (result === null) throw new Error(`Gemini failed: ${errors.join(" | ").slice(0, 400) || "no model tried"}`);

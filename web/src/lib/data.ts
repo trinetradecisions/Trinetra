@@ -124,3 +124,27 @@ export async function interviewContext(supabase: Supa, userId: string) {
 }
 
 export type { Report };
+
+/** Everything the personal review needs, read with the student's own session (RLS applies). */
+export async function reviewInput(supabase: Supa, userId: string): Promise<import("./review").ReviewInput> {
+  const [student, iv, att] = await Promise.all([
+    loadStudent(supabase, userId),
+    supabase.from("interviews").select("overall, weak_areas, created_at, report").eq("user_id", userId).order("created_at", { ascending: false }).limit(5),
+    supabase
+      .from("aptitude_attempts")
+      .select("stage, weak_topics, completed_at")
+      .eq("user_id", userId)
+      .eq("status", "completed")
+      .order("completed_at", { ascending: false })
+      .limit(10),
+  ]);
+  const attempts = (att.data as { stage: string; weak_topics: string[] }[] | null) ?? [];
+  const latest = (stage: string) => attempts.find((a) => a.stage === stage)?.weak_topics ?? [];
+  return {
+    profile: student.profile,
+    experiences: student.experiences,
+    readiness: student.readiness,
+    weakTopics: { general: latest("general"), domain: latest("domain") },
+    interviews: (iv.data as import("./review").ReviewInterview[] | null) ?? [],
+  };
+}

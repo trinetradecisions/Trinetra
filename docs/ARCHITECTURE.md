@@ -40,6 +40,7 @@ Two Supabase clients on the server (`web/src/lib/supabase/server.ts`):
 Migrations (run in order in the Supabase SQL editor, or `supabase db push`):
 1. [`20261205000000_init.sql`](../supabase/migrations/20261205000000_init.sql): tables, RLS, storage. Run once (it is not re-runnable: policies and triggers already exist the second time).
 2. [`20261205010000_multistream.sql`](../supabase/migrations/20261205010000_multistream.sql): streams, stages, tracks, SJT and domain scores. Safe to re-run.
+3. [`20261205020000_reviews.sql`](../supabase/migrations/20261205020000_reviews.sql): `reviews` table (saved "Your review"). Safe to re-run.
 
 | Table | Key columns | Written by |
 |---|---|---|
@@ -50,6 +51,7 @@ Migrations (run in order in the Supabase SQL editor, or `supabase db push`):
 | `aptitude_responses` | attempt_id, user_id, question_id, section (`quant`/`logical`/`verbal`/`sjt`/`domain`), topic, difficulty, chosen, correct, time_ms, ability_after; unique (attempt_id, question_id) | Server (admin) |
 | `readiness` | user_id (PK), quant, logical, verbal, **sjt**, aptitude (stage 1 overall), **domain**, **track**, **diagnostic** (stage 1 + 2), interview_avg, **interview_level (1–3)**, focus_areas[] | Server (admin) |
 | `interviews` | user_id, level, profile (snapshot), plan, turns, metrics, report (jsonb), overall, weak_areas[] | Server (admin) |
+| `reviews` | user_id (PK), data (jsonb `ReviewData`), basis (input fingerprint), provider (`gemini`/`rules`), created_at | Server (admin); student reads own |
 
 All tables have `updated_at`/`created_at` timestamps and `on delete cascade` from `auth.users`, so deleting an account deletes everything.
 
@@ -145,6 +147,7 @@ level = 1 if score < 45, 3 if score > 70, else 2      (2 by default)
 | `(app)/aptitude` | protected | Funnel: three stage cards (stage 2 shows the routed track, unlocks after stage 1) + radar + how scoring works + history → runner (case/situation box) → results + review, "Continue to stage 2" (`?review=<id>` for past attempts) |
 | `(app)/interview` | protected | Start card (level, focus, past) → full-screen voice room in the same design language (orb, captions card, progress) → redirect to the report |
 | `(app)/reports`, `(app)/reports/[id]` | protected | Interview history; one report (RLS makes other students' ids 404) |
+| `(app)/review` | protected | Your review: verdict, what you're good at, what to work on (priority, remedies, time), roles that suit you (fit bar, gap), honest profile review (1–5 dots), 4-week plan. Built on first visit, "Refresh review" after; warns when profile or scores changed since |
 
 The `(app)` group layout checks the session, shows `SetupNotice` when Supabase env is missing, and wraps pages in `AppShell`. On desktop that is a sidebar; on mobile, a top bar plus bottom tabs.
 Design tokens live in `app/globals.css` (light glass): mist page `#eef2f8` with fixed colour blooms, glass `rgba(255,255,255,.62)` + 22px blur + white rim (`.glass`, `.glass-strong`), ink `#161b4a`, lapis `#3340c4`, kumkum `#e8483b`, jade ok, saffron warn, crimson bad; fonts Unbounded (display) + Hanken Grotesk (body). Shared pieces are in `components/ui.tsx`: Button, Card, PageHeader, Field, Badge, ScoreRing, Meter, Notice, EyeMark/Logo (owner's three-segment mark, black), RadarChart (pure SVG, no chart library; red dashed ring = 50).
@@ -163,12 +166,13 @@ All routes are `POST` and need a signed-in session (`401` otherwise, `503` if Su
 | `/api/interview/next` | `{ profile, notes, turn, recent, nextQuestion, followUpsThisQ, followUpsTotal, skipped, level }` | `{ action, say, question, notes, drop_topic }` | – |
 | `/api/interview/analyze` | `{ audio (b64), mime, question }` | `{ delivery }` | – |
 | `/api/interview/report` | `{ turns, plan }` (profile read from DB) | `{ id, report, metrics }` | `interviews`, `readiness` |
+| `/api/review` | `{}` (everything read from DB) | `{ review, saved }`; reuses a review under 60 s old with the same inputs | `reviews` |
 | `/api/tts` | `{ text }` | PCM stream (always the one server voice) | – |
 
 ## 9. Supabase setup (one time)
 
 1. Create a free project at supabase.com (region: Mumbai `ap-south-1`).
-2. **SQL editor** → paste and run `supabase/migrations/20261205000000_init.sql`, then `20261205010000_multistream.sql` (each in a new query).
+2. **SQL editor** → paste and run `supabase/migrations/20261205000000_init.sql`, then `20261205010000_multistream.sql`, then `20261205020000_reviews.sql` (each in a new query).
 3. **Project settings → API keys**: copy the URL, the publishable key and the secret key into `web/.env.local` (see `.env.local.example`). The secret key stays server-side only.
 4. **Authentication → URL configuration**: Site URL `http://localhost:3107`; add redirect URL `http://localhost:3107/auth/callback` (and the production URL later).
 5. Optional Google sign-in: enable the Google provider with an OAuth client, then set `NEXT_PUBLIC_GOOGLE_AUTH=1`.
