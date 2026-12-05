@@ -17,6 +17,10 @@ import { SECTION_LABEL, TRACK_LABEL, type CompanyType, type ExperienceLevel, typ
 export const STAGE_SECTIONS: Record<Stage, Section[]> = { general: ["quant", "logical", "verbal", "sjt"], domain: ["domain"] };
 export const PER_SECTION: Record<Stage, number> = { general: 5, domain: 8 };
 export const totalFor = (stage: Stage) => PER_SECTION[stage] * STAGE_SECTIONS[stage].length;
+/** Hard time limit per stage (seconds). The clock keeps running while the tab is closed. */
+export const DURATION_S: Record<Stage, number> = { general: 25 * 60, domain: 12 * 60 };
+/** Answers that arrive this long after the deadline still count (network delay). */
+export const GRACE_MS = 5000;
 export { SECTION_LABEL };
 
 const A = 1.2; // discrimination
@@ -82,23 +86,28 @@ export interface AttemptState {
   stage?: Stage;
   track?: Track;
   prior: number;
-  results: { id: string; section: Section; correct: boolean; chosen: number }[];
+  results: { id: string; section: Section; correct: boolean; chosen: number; /** not reached before time ran out: scored as a miss on a medium item */ notReached?: boolean }[];
   current: { id: string; askedAt: number } | null;
+  /** Hard stop (epoch ms). Missing on attempts started before the strict timer. */
+  deadline?: number;
+  /** Questions this student has seen in earlier attempts, oldest first (zero-repeat). */
+  seen?: string[];
 }
 
 const INDEX = new Map([...APTITUDE_BANK, ...DOMAIN_BANK].map((it) => [it.id, it]));
 export const byId = (id: string) => INDEX.get(id);
 
 /** EAP ability estimate for one section. */
-export function estimate(prior: number, results: { id: string; correct: boolean }[]): number {
+export function estimate(prior: number, results: { id: string; correct: boolean; notReached?: boolean }[]): number {
   let num = 0;
   let den = 0;
   for (const t of GRID) {
     let w = Math.exp(-0.5 * (t - prior) ** 2);
     for (const r of results) {
       const it = byId(r.id);
-      if (!it) continue;
-      const p = pCorrect(t, itemB(it));
+      // Not reached before the deadline: a miss on a medium item (b = 0), so running out the clock never helps.
+      if (!it && !(r as { notReached?: boolean }).notReached) continue;
+      const p = pCorrect(t, it ? itemB(it) : 0);
       w *= r.correct ? p : 1 - p;
     }
     num += t * w;
@@ -130,7 +139,12 @@ export function pickNext(state: AttemptState): AptitudeItem | null {
   const theta = estimate(state.prior, done);
   const asked = new Set(state.results.map((r) => r.id));
   const lastTopic = done.length ? byId(done[done.length - 1].id)?.topic : undefined;
-  const pool = poolFor(state, section).filter((it) => !asked.has(it.id));
+  const all = poolFor(state, section).filter((it) => !asked.has(it.id));
+  // Zero-repeat: never show a question this student has seen before. Only when the section's bank is used up,
+  // reuse the ones seen longest ago (the 6 oldest), so a heavy re-taker still gets a full test.
+  const seenAt = new Map((state.seen ?? []).map((id, i) => [id, i]));
+  const unseen = all.filter((it) => !seenAt.has(it.id));
+  const pool = unseen.length ? unseen : all.sort((x, y) => seenAt.get(x.id)! - seenAt.get(y.id)!).slice(0, 6);
   const fresh = pool.filter((it) => it.topic !== lastTopic);
   const candidates = (fresh.length ? fresh : pool).sort((x, y) => Math.abs(itemB(x) - theta) - Math.abs(itemB(y) - theta));
   // Small randomness among the two closest items, so repeat attempts are not identical.
@@ -196,6 +210,17 @@ function weakTopics(state: AttemptState): string[] {
     .map((it) => it.topic);
   return [...new Set(weak)].slice(0, 6);
 }
+
+/** Time is up: every question not answered yet counts as a miss (unanswered), so the stage can be scored. */
+export function fillNotReached(state: AttemptState) {
+  const stage = stageOf(state);
+  while (state.results.length < totalFor(stage)) {
+    const section = sectionAt(state, state.results.length)!;
+    state.results.push({ id: "not-reached", section, correct: false, chosen: -1, notReached: true });
+  }
+}
+
+export const notReachedCount = (state: AttemptState) => state.results.filter((r) => r.notReached).length;
 
 export function finalResult(state: AttemptState, targetRole: string, company: CompanyType, track: Track): StageResult {
   const sec = (s: Section) => toScore(estimate(state.prior, state.results.filter((r) => r.section === s)));

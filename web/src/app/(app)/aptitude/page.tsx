@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import AptitudeRunner from "@/components/AptitudeRunner";
 import { review, routeTrack, type AttemptState } from "@/lib/aptitude";
+import { percentiles } from "@/lib/attempt";
 import { TRACK_NOTE, type AttemptRow, type ReadinessRow, type Stream } from "@/lib/db";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
 
@@ -12,16 +13,17 @@ export const metadata: Metadata = { title: "Diagnostic" };
 
 // The engine state column is not readable by students, so list attempts with explicit columns.
 const ATTEMPT_COLS =
-  "id, target_role, company_type, level, status, stage, track, quant, logical, verbal, sjt, domain, overall, weak_topics, started_at, completed_at";
+  "id, target_role, company_type, level, status, stage, track, quant, logical, verbal, sjt, domain, overall, weak_topics, started_at, completed_at, duration_s, deadline_at, ended_by";
 
 export default async function AptitudePage({ searchParams }: PageProps<"/aptitude">) {
   const user = await getUser();
   if (!user) redirect("/login");
   const supabase = await createClient();
-  const [attempts, readiness, profile] = await Promise.all([
+  const [attempts, readiness, profile, pct] = await Promise.all([
     supabase.from("aptitude_attempts").select(ATTEMPT_COLS).eq("user_id", user.id).order("started_at", { ascending: false }).limit(20),
     supabase.from("readiness").select("*").eq("user_id", user.id).maybeSingle(),
     supabase.from("profiles").select("target_role, company_type, experience_level, stream, branch").eq("id", user.id).maybeSingle(),
+    percentiles(supabase),
   ]);
   const rows = (attempts.data as AttemptRow[] | null) ?? [];
 
@@ -37,6 +39,10 @@ export default async function AptitudePage({ searchParams }: PageProps<"/aptitud
   const role = (profile.data?.target_role as string) || "";
   const track = routeTrack(role, ((profile.data?.stream as string) || "") as Stream | "", (profile.data?.branch as string) || "");
   const open = rows.find((r) => r.status === "in_progress");
+  // Answers already locked in the open attempt (students can read their own responses).
+  const locked = open
+    ? ((await supabase.from("aptitude_responses").select("id", { count: "exact", head: true }).eq("attempt_id", open.id)).count ?? 0)
+    : 0;
 
   return (
     <AptitudeRunner
@@ -50,7 +56,9 @@ export default async function AptitudePage({ searchParams }: PageProps<"/aptitud
         trackNote: TRACK_NOTE[track],
       }}
       openStage={open ? (open.stage ?? "general") : null}
+      openAttempt={open ? { stage: open.stage ?? "general", deadline: open.deadline_at, locked } : null}
       pastReview={pastReview}
+      percentiles={pct}
     />
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PublicQuestion, ReviewItem } from "@/lib/aptitude";
+import type { Percentiles } from "@/lib/attempt";
 import { LEVEL_LABEL, SECTION_LABEL, TRACK_LABEL, type AttemptRow, type ReadinessRow, type Stage, type Track } from "@/lib/db";
 import { Badge, Button, ButtonLink, Card, Meter, Notice, PageHeader, RadarChart, ScoreRing, readinessAxes, scoreTone } from "./ui";
 
@@ -27,13 +28,62 @@ interface Props {
   target: { role: string; company: string; level: string; track: Track; trackNote: string };
   /** The stage of the attempt left in progress, if any. */
   openStage: Stage | null;
+  /** The attempt left in progress: its hard deadline and how many answers are already locked. */
+  openAttempt: { stage: Stage; deadline: string | null; locked: number } | null;
   pastReview: { attempt: AttemptRow; items: ReviewItem[] } | null;
+  percentiles: Percentiles | null;
+}
+
+type Started = { attemptId: string; question: PublicQuestion; resumed: boolean; locked: number; draft: number | null; deadline: string; serverNow: number };
+type Finished = { done: true; attemptId: string; endedBy: "submitted" | "timeout"; notReached: number; result: Result; review: ReviewItem[]; percentiles: Percentiles | null };
+type Answered = { done: false; question: PublicQuestion } | Finished;
+
+/** The server's deadline in this browser's clock (corrects for a wrong system clock). */
+const localDeadline = (deadline: string, serverNow: number) => Date.parse(deadline) - (serverNow - Date.now());
+
+const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+
+/** Floating countdown: always visible, warns at 2 minutes, urgent in the last 30 seconds. */
+function Countdown({ secs, saved }: { secs: number; saved: "saved" | "saving" | "offline" | "" }) {
+  const tone = secs <= 30 ? "text-bad" : secs <= 120 ? "text-warn" : "text-ink";
+  return (
+    <div className="fixed top-[76px] right-3 z-30 lg:top-6 lg:right-8" role="timer" aria-label={`${clock(secs)} left`}>
+      <div className={`glass-strong flex items-center gap-2.5 rounded-full py-2 pr-4 pl-3 ${secs <= 30 ? "ring-2 ring-bad/40 motion-safe:animate-pulse" : ""}`}>
+        <svg viewBox="0 0 24 24" className={`h-4 w-4 ${tone}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2M9 2h6" />
+        </svg>
+        <span className={`font-display text-lg font-medium tabular-nums ${tone}`}>{clock(secs)}</span>
+        <span className="hidden text-[11px] text-muted sm:inline">
+          {saved === "saving" ? "Saving…" : saved === "offline" ? "Offline, retrying" : saved === "saved" ? "Saved" : ""}
+        </span>
+      </div>
+      {/* Spoken only at milestones, so screen readers are not flooded every second. */}
+      <span className="sr-only" aria-live="assertive">
+        {secs === 300 ? "5 minutes left" : secs === 60 ? "1 minute left" : secs === 0 ? "Time is up" : ""}
+      </span>
+    </div>
+  );
+}
+
+/** Live countdown for the resume banner (the clock keeps running while away). */
+function useRemaining(deadline: string | null) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    if (!deadline) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [deadline]);
+  if (!deadline || now == null) return null;
+  return Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000));
 }
 
 const LETTERS = ["A", "B", "C", "D"];
 const STAGE_INFO: Record<Stage, { n: number; title: string; questions: number; minutes: string }> = {
-  general: { n: 1, title: "General aptitude", questions: 20, minutes: "~15" },
-  domain: { n: 2, title: "Domain assessment", questions: 8, minutes: "~8" },
+  general: { n: 1, title: "General aptitude", questions: 20, minutes: "25" },
+  domain: { n: 2, title: "Domain assessment", questions: 8, minutes: "12" },
 };
 const fmtDate = (s: string) => new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
@@ -61,7 +111,7 @@ function resultFromAttempt(a: AttemptRow, r: ReadinessRow | null): Result {
   };
 }
 
-export default function AptitudeRunner({ attempts, readiness, target, openStage, pastReview }: Props) {
+export default function AptitudeRunner({ attempts, readiness, target, openStage, openAttempt, pastReview, percentiles }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<"intro" | "test" | "result">(pastReview ? "result" : "intro");
   const [attemptId, setAttemptId] = useState("");
@@ -72,21 +122,54 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
   const [secs, setSecs] = useState(0);
   const [result, setResult] = useState<Result | null>(pastReview ? resultFromAttempt(pastReview.attempt, readiness) : null);
   const [items, setItems] = useState<ReviewItem[]>(pastReview?.items ?? []);
+  const [ending, setEnding] = useState<{ endedBy: "submitted" | "timeout"; notReached: number } | null>(null);
+  const [pct, setPct] = useState<Percentiles | null>(pastReview ? null : percentiles);
+  /** Deadline in this browser's clock (server deadline corrected for clock skew). */
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
+  const [saved, setSaved] = useState<"saved" | "saving" | "offline" | "">("");
+  const [resumed, setResumed] = useState(0);
+  const live = useRef({ attemptId: "", questionId: "", choice: null as number | null });
+  useEffect(() => {
+    live.current = { attemptId, questionId: q?.id ?? "", choice };
+  }, [attemptId, q, choice]);
 
-  const showQuestion = (next: PublicQuestion) => {
+  const showQuestion = (next: PublicQuestion, draft: number | null = null) => {
     setQ(next);
-    setChoice(null);
+    setChoice(draft);
     setSecs(0);
     window.scrollTo({ top: 0 });
   };
 
+  const showResult = useCallback(
+    (r: Finished) => {
+      setResult(r.result);
+      setItems(r.review ?? []);
+      setEnding({ endedBy: r.endedBy, notReached: r.notReached });
+      setPct(r.percentiles);
+      setDeadline(null);
+      setPhase("result");
+      window.scrollTo({ top: 0 });
+      router.refresh();
+    },
+    [router],
+  );
+
   async function start(stage: Stage, restart: boolean) {
+    if (restart && !window.confirm("Start this stage again? Your current attempt ends and its questions will not come back.")) return;
     setBusy(stage);
     setError("");
     try {
-      const r = await post<{ attemptId: string; question: PublicQuestion }>("/api/aptitude/start", { stage, restart });
+      const r = await post<Started | Finished>("/api/aptitude/start", { stage, restart });
+      if ("done" in r) {
+        showResult(r); // the deadline passed while away: the stage was finished with what was saved
+        return;
+      }
       setAttemptId(r.attemptId);
-      showQuestion(r.question);
+      setDeadline(localDeadline(r.deadline, r.serverNow));
+      setResumed(r.resumed ? r.locked : 0);
+      setSaved("");
+      showQuestion(r.question, r.draft);
       setPhase("test");
     } catch (e) {
       setError((e as Error).message);
@@ -95,39 +178,85 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
     }
   }
 
+  /** Autosave the pick on screen. keepalive lets it finish while the tab closes. */
+  const sync = useCallback(
+    async (beacon = false) => {
+      const { attemptId: id, questionId, choice: c } = live.current;
+      if (!id || !questionId) return;
+      const payload = JSON.stringify({ attemptId: id, questionId, choice: c });
+      if (beacon) {
+        navigator.sendBeacon?.("/api/aptitude/sync", new Blob([payload], { type: "application/json" }));
+        return;
+      }
+      setSaved("saving");
+      try {
+        const res = await fetch("/api/aptitude/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true });
+        const data = (await res.json()) as { ok?: boolean; remaining?: number | null } | Finished;
+        if ("done" in data && data.done) showResult(data);
+        else setSaved("saved");
+      } catch {
+        setSaved("offline");
+      }
+    },
+    [showResult],
+  );
+
   const submit = useCallback(
     async (picked: number) => {
       if (!q || busy) return;
       setBusy("answer");
       setError("");
       try {
-        const r = await post<{ done: boolean; question?: PublicQuestion; result?: Result; review?: ReviewItem[] }>("/api/aptitude/answer", {
-          attemptId,
-          questionId: q.id,
-          choice: picked,
-        });
-        if (r.done && r.result) {
-          setResult(r.result);
-          setItems(r.review ?? []);
-          setPhase("result");
-          window.scrollTo({ top: 0 });
-          router.refresh();
-        } else if (r.question) showQuestion(r.question);
+        const r = await post<Answered>("/api/aptitude/answer", { attemptId, questionId: q.id, choice: picked });
+        if (r.done) showResult(r);
+        else {
+          setResumed(0);
+          showQuestion(r.question);
+        }
       } catch (e) {
         setError((e as Error).message);
       } finally {
         setBusy(null);
       }
     },
-    [q, busy, attemptId, router],
+    [q, busy, attemptId, showResult],
   );
 
-  // Ticking clock for the question timer (display only: the server measures real time).
+  // Clocks: time on this question (for pacing) and the stage countdown (the server enforces the real deadline).
   useEffect(() => {
     if (phase !== "test") return;
-    const t = setInterval(() => setSecs((x) => x + 1), 1000);
+    const tick = () => {
+      setSecs((x) => x + 1);
+      if (deadline != null) setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    };
+    const t = setInterval(tick, 1000);
     return () => clearInterval(t);
-  }, [phase]);
+  }, [phase, deadline]);
+
+  // Hard stop: at zero the pick on screen is submitted (or left unanswered) and the stage ends.
+  useEffect(() => {
+    if (phase === "test" && left === 0 && !busy) void submit(live.current.choice ?? -1);
+  }, [phase, left, busy, submit]);
+
+  // Autosave every 15 seconds, when the pick changes, and when the tab is hidden or closed.
+  useEffect(() => {
+    if (phase !== "test") return;
+    const t = setInterval(() => void sync(), 15_000);
+    const onHide = () => document.visibilityState === "hidden" && sync(true);
+    const onLeave = () => sync(true);
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onLeave);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onLeave);
+    };
+  }, [phase, sync]);
+  useEffect(() => {
+    if (phase !== "test" || choice == null) return;
+    const t = setTimeout(() => void sync(), 400);
+    return () => clearTimeout(t);
+  }, [phase, choice, sync]);
 
   // Keyboard: 1-4 or A-D picks, Enter submits.
   useEffect(() => {
@@ -156,10 +285,16 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
             <Badge tone="brand">{q.sectionLabel}</Badge>
             <span className="truncate text-xs text-muted">{q.topic}</span>
           </div>
-          <span className="font-mono text-sm text-muted tabular-nums" aria-label="Time on this question">
-            {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}
+          <span className="text-xs text-muted tabular-nums" aria-label="Time on this question">
+            this question {clock(secs)}
           </span>
         </div>
+        {left != null && <Countdown secs={left} saved={saved} />}
+        {resumed > 0 && (
+          <Notice tone="brand">
+            Welcome back. Your {resumed} earlier {resumed === 1 ? "answer is" : "answers are"} saved and locked, and the clock kept running while you were away.
+          </Notice>
+        )}
 
         <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${q.sections.length}, minmax(0, 1fr))` }} aria-label={`Question ${q.number} of ${q.total}`}>
           {q.sections.map((s, si) => {
@@ -220,7 +355,7 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
           {q.section === "sjt"
             ? "Pick what you would actually do: the response that solves the problem and keeps trust."
             : "The test adapts to you: questions get harder or easier based on your answers."}{" "}
-          Keys 1–4 pick, Enter submits.
+          Keys 1–4 pick, Enter submits. Your pick saves automatically; answered questions are locked.
         </p>
       </div>
     );
@@ -258,6 +393,13 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
         </PageHeader>
 
         {error && <Notice tone="bad">{error}</Notice>}
+        {ending?.endedBy === "timeout" && (
+          <Notice tone="warn">
+            Time ran out, so the stage was submitted for you.
+            {ending.notReached > 0 &&
+              ` ${ending.notReached} ${ending.notReached === 1 ? "question was" : "questions were"} not reached and count as unanswered.`}
+          </Notice>
+        )}
         {showNextStage && (
           <Card className="flex flex-col gap-3 border-brand/40 bg-brand-soft/40 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -297,6 +439,16 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
               <span className="text-muted">Voice interview level</span>
               <Badge tone="violet">{LEVEL_LABEL[result.interview_level]}</Badge>
             </div>
+            {(() => {
+              const p = general ? pct?.general : pct?.domain;
+              if (!p || p.overall == null || p.n < 2) return null;
+              return (
+                <p className="text-sm">
+                  You scored higher than <span className="font-semibold">{p.overall}%</span> of the {p.n} TRINETRA students who took this
+                  {general ? " stage" : " track"}.
+                </p>
+              );
+            })()}
             {result.weak_topics.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-muted">Practise:</span>
@@ -313,7 +465,10 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
         {items.length > 0 && (
           <section className="space-y-3">
             <h2 className="text-lg font-semibold">
-              Review <span className="text-sm font-normal text-muted">· {items.length - wrong.length} of {items.length} correct</span>
+              Answers and explanations{" "}
+              <span className="text-sm font-normal text-muted">
+                {items.length - wrong.length} of {items.length} correct
+              </span>
             </h2>
             {items.map((it, n) => (
               <details key={it.id} className="group rounded-2xl border border-line bg-card/80 open:bg-card" open={!it.correct && n < 40}>
@@ -336,12 +491,10 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
                       {LETTERS[it.answer]}. {it.options[it.answer]}
                     </span>
                   </p>
-                  {!it.correct && (
-                    <p>
-                      <span className="text-muted">Yours: </span>
-                      <span className="text-bad">{it.chosen < 0 ? "Skipped" : `${LETTERS[it.chosen]}. ${it.options[it.chosen]}`}</span>
-                    </p>
-                  )}
+                  <p>
+                    <span className="text-muted">Your answer: </span>
+                    <span className={it.correct ? "text-ok" : "text-bad"}>{it.chosen < 0 ? "Not answered" : `${LETTERS[it.chosen]}. ${it.options[it.chosen]}`}</span>
+                  </p>
                   <p className="text-muted">{it.explain}</p>
                 </div>
               </details>
@@ -395,13 +548,15 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
 
       {error && <Notice tone="bad">{error}</Notice>}
 
+      {openAttempt && <ResumeBanner open={openAttempt} busy={!!busy} onResume={() => start(openAttempt.stage, false)} />}
+
       <ol className="grid gap-4 lg:grid-cols-3">
         {/* Stage 1 */}
         <li>
           <Card className="flex h-full flex-col gap-4">
             <div className="flex items-center justify-between">
               <Badge tone={generalDone ? "ok" : "brand"}>Stage 1</Badge>
-              <span className="font-mono text-xs text-muted">20 Q · ~15 min</span>
+              <span className="font-mono text-xs text-muted">20 Q · 25 min</span>
             </div>
             <div>
               <h2 className="text-lg font-semibold">General aptitude</h2>
@@ -409,7 +564,10 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
             </div>
             <div className="mt-auto flex items-end justify-between gap-3">
               {stageButton("general")}
-              <span className="font-mono text-2xl font-semibold">{readiness?.aptitude ?? "–"}</span>
+              <span className="text-right">
+                <span className="block font-mono text-2xl font-semibold">{readiness?.aptitude ?? "–"}</span>
+                {pct?.general?.overall != null && (pct.general.n ?? 0) > 1 && <span className="text-xs text-muted">top {Math.max(1, 100 - pct.general.overall)}%</span>}
+              </span>
             </div>
           </Card>
         </li>
@@ -418,7 +576,7 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
           <Card className={`flex h-full flex-col gap-4 ${generalDone ? "" : "opacity-80"}`}>
             <div className="flex items-center justify-between">
               <Badge tone={domainDone ? "ok" : generalDone ? "brand" : "muted"}>Stage 2</Badge>
-              <span className="font-mono text-xs text-muted">8 Q · ~8 min</span>
+              <span className="font-mono text-xs text-muted">8 Q · 12 min</span>
             </div>
             <div>
               <h2 className="text-lg font-semibold">{TRACK_LABEL[target.track]}</h2>
@@ -426,7 +584,10 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
             </div>
             <div className="mt-auto flex items-end justify-between gap-3">
               {generalDone || openStage === "domain" ? stageButton("domain") : <span className="text-xs text-muted">Unlocks after stage 1</span>}
-              <span className="font-mono text-2xl font-semibold">{readiness?.domain ?? "–"}</span>
+              <span className="text-right">
+                <span className="block font-mono text-2xl font-semibold">{readiness?.domain ?? "–"}</span>
+                {pct?.domain?.overall != null && (pct.domain.n ?? 0) > 1 && <span className="text-xs text-muted">top {Math.max(1, 100 - pct.domain.overall)}%</span>}
+              </span>
             </div>
           </Card>
         </li>
@@ -461,9 +622,11 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
           <h2 className="text-sm font-semibold">How it works</h2>
           <ul className="space-y-2 text-sm text-muted">
             <li>• Each stage adapts as you go, so a short test still finds your level.</li>
-            <li>• No negative marking. Skip if you are unsure.</li>
+            <li>• The clock is strict: 25 minutes for stage 1, 12 for stage 2, and it keeps running if you close the tab. Your answers save as you go, so you can resume.</li>
+            <li>• You never get a question you have already seen, so retakes are a fresh test.</li>
+            <li>• No negative marking. Skip if you are unsure; questions left when time runs out count as unanswered.</li>
             <li>• Keep a pen and paper handy for the numbers.</li>
-            <li>• Every answer comes with an explanation once you finish.</li>
+            <li>• Once you finish, you see the correct answer and an explanation for every question.</li>
             <li>
               • Diagnostic score = 55% general + 45% domain. Below 45 starts interviews at Foundation, above 70 at Stretch. After a few interviews, your
               interview scores count more.
@@ -500,5 +663,33 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
         </section>
       )}
     </div>
+  );
+}
+
+function ResumeBanner({ open, busy, onResume }: { open: { stage: Stage; deadline: string | null; locked: number }; busy: boolean; onResume: () => void }) {
+  const left = useRemaining(open.deadline);
+  const info = STAGE_INFO[open.stage];
+  const over = left === 0;
+  return (
+    <Card className="glass-strong flex flex-col gap-4 border-kumkum/25 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-1">
+        <p className="font-medium">{over ? `Time ran out on stage ${info.n}` : `Resume your stage ${info.n} diagnostic`}</p>
+        <p className="text-sm text-muted">
+          {over
+            ? "Your saved answers will be scored now."
+            : `${open.locked} ${open.locked === 1 ? "answer is" : "answers are"} saved and locked. The clock kept running while you were away.`}
+        </p>
+      </div>
+      <div className="flex items-center gap-4">
+        {left != null && !over && (
+          <span className="font-display text-2xl font-medium text-kumkum tabular-nums" aria-label={`${clock(left)} left`}>
+            {clock(left)}
+          </span>
+        )}
+        <Button onClick={onResume} disabled={busy}>
+          {busy ? "Loading…" : over ? "See my result" : "Resume diagnostic"}
+        </Button>
+      </div>
+    </Card>
   );
 }

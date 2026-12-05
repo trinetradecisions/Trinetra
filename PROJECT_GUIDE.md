@@ -36,7 +36,10 @@ student gets a report: scores, what they said word for word (fillers, restarts),
 | Turn taking | **No "I'm done" button.** End of answer is detected from silence. |
 | Interviewer | Name **Emma** (a foreign name was requested; was "Ravi"). Voice: female, soft. **One voice system-wide: Sarvam `simran_en_therapist`, pace 1.1.** Students cannot pick a voice (the `/voices` picker was removed on request). |
 | Streams | **All graduates**, not only engineers. Stage 2 tracks: software, core engineering, business, finance, people & communication. |
-| Coding | **No coding challenges / code editor / code runner** (owner said remove it). Technical tracks use MCQs only. |
+| Coding | **No coding challenges / code editor / code runner** (owner said remove it; re-confirmed 2026-12-06 when a coding sandbox was proposed: "skip coding for now"). Technical tracks use MCQs only. |
+| Diagnostic timing | **Strict timer** (owner's brief, 2026-12-06): stage 1 = 25 min, stage 2 = 12 min, hard stop enforced by the server; the clock keeps running when the tab is closed; answers autosave and the stage can be resumed; questions not reached count as unanswered. (The voice interview is still never time-capped.) |
+| Questions | **Zero-repeat**: a student is never shown a question they have already seen, until a section's bank is used up. |
+| Admin | Hidden ops console at `ADMIN_CONSOLE_PATH` (default `/ops/console-x9`), admins only (JWT `app_metadata.user_role = 'admin'`). Brand positioning: `docs/BRAND.md`. |
 | UI | **Light glass** (owner's call: "glass UI, not dark", premium look). Tokens in `app/globals.css`: mist `#EEF2F8` page with coloured light blooms, translucent white `.glass` / `.glass-strong` panels, ink `#161B4A`, lapis `#3340C4` primary, kumkum `#E8483B` for the third stage and live moments only, jade ok, saffron warn. Fonts: Unbounded (display, h1 and wordmark) + Hanken Grotesk (body, tabular numbers). **Logo**: the owner's mark (`Documents/Trinetra/Logo.png`, three hexagonal segments = three eyes) redrawn as SVG in `EyeMark` (`components/ui.tsx`), **in black** as the owner asked; same in `public/icon.svg` and the OG image. Pieces in `components/ui.tsx`. The interview room uses the same light design; orb is **lapis when Emma speaks**, **jade when listening**, violet when thinking. No all-caps eyebrow labels. |
 | Accounts | Supabase Auth: email + password; Google button behind `NEXT_PUBLIC_GOOGLE_AUTH=1`. Hosted free Supabase project. |
 | Data rules | Students read only their own rows and write only facts about themselves (profile, experiences). Scores, parsed resumes, readiness and interviews are written by the server (admin client after the user check). |
@@ -82,6 +85,7 @@ SEO files: `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest`, `/opengraph-i
 | `GEMINI_FAST_MODEL`, `GEMINI_PLAN_MODEL`, `GEMINI_MODEL` | optional | Put a model at the front of the fast / plan / smart chain. |
 | `TTS_PROVIDER` | optional | `gemini` to prefer Gemini TTS over Sarvam. |
 | `SARVAM_TTS_SPEAKER`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_PACE`, `SARVAM_TTS_TEMPERATURE` | optional | Override the one interviewer voice for everyone (default in `lib/voices.ts`). Temperature default 0.2 keeps the voice consistent. |
+| `ADMIN_CONSOLE_PATH` | optional | Secret path of the ops console (default `ops/console-x9`; `off` disables it). Change it in production. |
 | `GEMINI_TTS_MODEL`, `GEMINI_TTS_VOICE`, `GEMINI_TTS_STYLE` | optional | Backup voice (default `gemini-3.8-flash-lite-tts`, voice `Achernar`, female). |
 
 Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired model. It's harmless (the chain falls back) but can be deleted.
@@ -112,7 +116,10 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 | `app/(app)/layout.tsx`, `components/AppShell.tsx`, `components/SetupNotice.tsx` | Signed-in shell (sidebar / mobile tabs); setup notice when env is missing. |
 | `app/(app)/dashboard` | Diagnostic portal: 4-step funnel (profile → stage 1 → stage 2 → interview), readiness ring, performance radar, interview level + trend, focus areas, recent interviews. |
 | `app/(app)/profile`, `components/ProfileEditor.tsx` | Resume upload (one multipart POST) → parse → review → apply; profile form with stream, current / highest degree, branch/specialisation, an "Earlier degrees" list (e.g. B.Tech before an MBA) and per-stream suggestions; experiences. |
-| `app/(app)/aptitude`, `components/AptitudeRunner.tsx` | Diagnostic funnel: stage cards (stage 2 unlocks after stage 1, shows the routed track), radar, runner (case/situation box, per-section progress), results + review, "Continue to stage 2". |
+| `app/(app)/aptitude`, `components/AptitudeRunner.tsx` | Diagnostic funnel: stage cards (stage 2 unlocks after stage 1, shows the routed track, percentile), **Resume diagnostic banner** (live time left, locked answers), runner (floating countdown, autosave every 15 s / on change / on tab hide via sendBeacon, case/situation box, per-section progress), results (time-up notice, percentile) + correct answers with explanations, "Continue to stage 2". |
+| `lib/attempt.ts` (server) | Attempt lifecycle: `isExpired`, `recordAnswer`, `expire` (scores the autosaved pick, fills not-reached), `finish` (scores, readiness, review, percentiles), `markSeen` / `seenQuestions` (zero-repeat). |
+| `app/api/aptitude/sync` | Autosave `{attemptId, questionId, choice}` into the separate `draft` column; finishes the stage if the deadline passed. |
+| `lib/admin-path.ts`, `lib/admin.ts`, `proxy.ts`, `app/ops-internal`, `components/admin/*`, `app/api/ops/analytics` | Hidden ops console: the proxy rewrites `ADMIN_CONSOLE_PATH` to `/ops-internal` for admins only (404 for everyone else, and for `/ops-internal` itself); layout re-checks; data from `admin_analytics()` (Postgres re-checks `is_admin()`); CSV export with formula-injection guard. |
 | `app/(app)/interview`, `components/InterviewRoom.tsx` | Loads profile/past/readiness on the server, runs `Interview`, then opens `/reports/[id]`. |
 | `app/(app)/reports`, `app/(app)/reports/[id]` | Interview history and one report. |
 | `app/(app)/review`, `components/ReviewView.tsx`, `lib/review.ts`, `app/api/review` | "Your review": honest profile review (1–5 per area), strengths, what to work on with remedies, roles that suit you (fit 0–100), 4-week plan. `buildReview` asks Gemini (smart tier, 15 s hedge, 50 s deadline) and falls back to `ruleReview`. Saved one row per student in `reviews`; `reviewBasis` fingerprints the inputs so the page can say it is out of date. Works without the table (just not cached). |
@@ -131,9 +138,9 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 | `lib/data.ts` (server) | `loadStudent`, `recentInterviews`, `pastMemory`, `toEngineProfile`, `interviewContext`, `profileCompleteness`, `reviewInput`. |
 | `lib/resume.ts` (server) | `checkPdf`, `extractPdfText` (pdf-parse), `parseResumePdf` (text → Gemini with a JSON schema; scanned → Gemini vision OCR), `normaliseParsed`. |
 | `lib/aptitude.ts` (server) | Two-stage adaptive engine (IRT/EAP, item pick, stage results), `routeTrack` (target role → stream → branch), `diagnosticScore`, `interviewLevel`, `focusAreas`. |
-| `data/aptitude.ts`, `data/domain.ts` (server) | Stage 1 bank (59 items: quant, logical, verbal, 14 SJT) and stage 2 banks (68 items: software 15, core 14, business 12, finance 12, people 12). |
+| `data/aptitude.ts`, `data/domain.ts` (server) | **240 items.** Stage 1: quant 30, logical 30, verbal 30, SJT 26. Stage 2: software 26, core 26, business 24, finance 24, people 24. Difficulty 1–5 in every group. |
 | `app/api/resume/parse` | Multipart upload (field `file`, ≤ 5 MB): check → store in private bucket with the student's session → parse (see ARCHITECTURE §4). |
-| `app/api/aptitude/start`, `app/api/aptitude/answer` | Start/resume a stage (`{stage, restart}`); score an answer, finish → readiness (stage scores, diagnostic, level, focus). |
+| `app/api/aptitude/start`, `app/api/aptitude/answer` | Start/resume a stage (`{stage, restart}`; returns `deadline`, `serverNow`, `locked`, `draft`; past the deadline it finishes the stage); score an answer (late answers within 5 s grace count, then the stage ends), finish → readiness (stage scores, diagnostic, level, focus) + review + percentiles. |
 | `app/api/interview/start` | Plan the interview from the DB profile + readiness level (8 questions, each with a `source`). |
 | `app/api/interview/warmup` | Emma's reply to small talk. |
 | `app/api/interview/next` | Decide the next line for each answer. |
@@ -183,7 +190,8 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 4. TPO dashboard (class join code, readiness, weak topics, CSV export). See `SPEC.md` §2.
 5. Deployment (Vercel; keep request bodies < 4.5 MB: webm answers are small).
 6. Before real students: rotate the Gemini and Sarvam keys (both were pasted in chat), move off the Gemini free tier.
-7. Grow the banks (≥ 40 per section / track) and calibrate item difficulty from real responses. Stage 2 tracks have 12-15 items each: thin for retakes.
+7. Calibrate item difficulty from real responses (the ops console flags items by pass rate and discrimination). Banks: 240 items, 24–30 per group: about 5 fresh stage 1 retakes before reuse. Correct options lean B/C (A 51, B 75, C 70, D 44): rebalance when editing.
+7a. **Run migration 4** (`20261206000000_admin_timer_history.sql`) before deploying the strict timer, and grant the owner the admin role (snippet at the bottom of the file).
 8. Interview question bank (`data/questions.json`) is still tech-heavy: offline-mode plans for non-tech tracks are generic. Add business/finance/people bank questions.
 9. Later: Sarvam STT instead of browser recognition (₹0.49/min); in-house training (parked).
 
@@ -194,6 +202,7 @@ Docs: `docs/ARCHITECTURE.md` (platform architecture), `SPEC.md` (original MVP sp
 Newest first. One line per change, written by whoever made it.
 
 - 2026-12-06: **Faster page switching.** Vercel functions moved to Mumbai (`regions: ["bom1"]` in `web/vercel.json`; they ran in Washington `iad1`, ~200 ms per Supabase round trip to India). `(app)/loading.tsx` skeleton is prefetched, so a nav click shows the next page's frame at once. `getUser` wrapped in React `cache()` (layout + page share one check).
+- 2026-12-06: **Assessment guardrails + ops console + brand.** Strict per-stage timer (25 / 12 min, server-enforced, keeps running when closed) with floating countdown, autosave (15 s, on change, on hide/close) into a separate `draft` column (avoids racing answers), Resume banner with exact time left and locked answers, time-up finishing (autosaved pick scored, not-reached = unanswered, b = 0 miss). Zero-repeat via `user_question_history` + `record_question_seen()`. Bank 125 → 240 items. Percentiles (`my_percentiles()`) on results and stage cards; correct answers + explanations for every question after the stage. Hidden ops console (`ADMIN_CONSOLE_PATH`, admin role in `app_metadata`, RLS admin-read policies, `admin_analytics()`): live test-takers, DAU/WAU/MAU, daily sign-ups/active/started/completed, completion funnel, weekly retention cohorts, streams, colleges, score heatmap with percentiles, bank coverage and item analysis (pass rate, upper-lower discrimination, point-biserial, flags), CSV export. `docs/BRAND.md` (CBBE, Kapferer prism, POP/POD). Coding sandbox declined by the owner. Migration `20261206000000_admin_timer_history.sql`.
 - 2026-12-05: **Your review** (`/review`, nav item, links from the test result and dashboard): honest profile review, strengths, what to work on with remedies, suitable roles with fit and gaps, 4-week plan. New migration `20261205020000_reviews.sql` (owner must run it). `generateJson` gained `hedgeMs` and `deadlineMs` options (a test review took 141 s through the smart fallback chain; now ~8 s).
 - 2026-12-05: Second Vercel 404: the project's Framework Preset was "Other" (set at import, when the root had no app), so only `web/public` was served. Added `web/vercel.json` with `"framework": "nextjs"`.
 

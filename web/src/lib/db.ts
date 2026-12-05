@@ -141,6 +141,10 @@ export interface AttemptRow {
   weak_topics: string[];
   started_at: string;
   completed_at: string | null;
+  /** Strict timer (migration 4). */
+  duration_s: number | null;
+  deadline_at: string | null;
+  ended_by: "" | "submitted" | "timeout" | "abandoned";
 }
 
 export interface ReadinessRow {

@@ -68,6 +68,10 @@ RLS is **enabled on every table**. Principle: *a student can read only their own
 | aptitude_responses | own | server | – | – |
 | readiness | own | server | server | – |
 | interviews | own | server | – | own |
+| reviews | own | server | server | – |
+| user_question_history | own | server (`record_question_seen`) | server | – |
+
+**Admins** (JWT `app_metadata.user_role = 'admin'`, checked by `public.is_admin()`) get an extra *read-only* policy on profiles, aptitude_attempts, aptitude_responses, readiness, interviews, reviews and user_question_history. `app_metadata` can only be set with the service key, so a student cannot make themselves admin (unlike `user_metadata` or a `profiles` column, which students can update). `admin_analytics()` and `my_percentiles()` are `security definer` functions that check the caller first (`42501` otherwise); `anon` cannot execute them.
 
 - Policies use `(select auth.uid()) = user_id` (the sub-select is evaluated once per query: faster).
 - `aptitude_attempts.state` holds the current question id and timing. A column-level revoke alone does nothing while a table-level grant exists, so the migration **revokes select on the table and grants it back column by column**, leaving out `state`. Consequence: client code must list columns explicitly (`select("*")` fails for students).
@@ -97,23 +101,27 @@ The old error "Could not read this PDF right now" came from step 3: the cheapest
 
 ## 5. Two-stage adaptive diagnostic
 
-Files: `data/aptitude.ts` (stage 1 bank), `data/domain.ts` (stage 2 banks), `lib/aptitude.ts` (engine + routing), `app/api/aptitude/{start,answer}`.
+Files: `data/aptitude.ts` (stage 1 bank), `data/domain.ts` (stage 2 banks), `lib/aptitude.ts` (engine + routing), `lib/attempt.ts` (timer, finishing, zero-repeat), `app/api/aptitude/{start,answer,sync}`.
 
 | Stage | Who | Sections | Length |
 |---|---|---|---|
-| 1 General | everyone | quantitative, logical, verbal, **situational judgement (SJT)** | 5 each = 20 questions, ~15 min |
-| 2 Domain | routed (below), unlocks after stage 1 | one track | 8 questions, ~8 min |
+| 1 General | everyone | quantitative, logical, verbal, **situational judgement (SJT)** | 5 each = 20 questions, **25 min hard limit** |
+| 2 Domain | routed (below), unlocks after stage 1 | one track | 8 questions, **12 min hard limit** |
 | 3 Voice interview | everyone | – | ~15 min |
 
-- **Banks**: stage 1 has 59 items (15 quant, 15 logical, 15 verbal, 14 SJT). SJT items are workplace situations with a `case` text and four actions; the best one reflects ownership, honest communication and integrity (the CAR/STAR behaviours recruiters look for). Stage 2 has 68 items: software 15 and core engineering 14 (concept MCQs), business 12, finance 12 and people 12 (short case scenarios).
+- **Banks**: 240 items. Stage 1 has 116 (30 quant, 30 logical, 30 verbal, 26 SJT). SJT items are workplace situations with a `case` text and four actions; the best one reflects ownership, honest communication and integrity (the CAR/STAR behaviours recruiters look for). Stage 2 has 124: software 26 and core engineering 26 (concept MCQs), business 24, finance 24 and people 24 (short case scenarios). Each group spans difficulty 1–5. The banks stay in server code (versioned with the app, never sent to the browser); the database stores only question ids.
 - **Routing** (`routeTrack(target_role, stream, branch)`): the **target role wins** (software/IT words → software; mechanical/civil/electrical/GET… → core; finance/audit/bank/tax → finance; HR/content/media/PR/teaching/customer → people; sales/marketing/consulting/operations/analyst → business, except a data analyst with a CS background → software). Without a role: engineering → software for CS-type branches, else core; commerce → finance; arts → people; science → software for CS/maths/statistics, else business.
 - **Model**: 3-parameter logistic IRT. Discrimination a = 1.2, guessing c = 0.25, item difficulty b = (d − 3) × 0.9.
 - **Prior**: θ₀ = level (fresher 0, intern 0.3, experienced 0.6) + company (selective +0.5, mass recruiter −0.2).
 - **Ability**: EAP over a θ grid from −3 to 3, prior N(θ₀, 1), per section.
 - **Item selection**: sections run in order. The next item is the unasked one whose b is closest to the current θ, avoiding the previous topic, with slight randomness between the two best so retakes differ.
+- **Zero-repeat**: when a stage starts, the server loads the student's `user_question_history` (oldest first) into `state.seen`, and `pickNext` only considers unseen items. This is the code form of `WHERE id NOT IN (SELECT question_id FROM user_question_history WHERE user_id = :uid)`. Only when a section's bank is exhausted does it reuse the 6 seen longest ago. Every question shown is recorded with `record_question_seen()` (service role only). With 5 per section, stage 1 gives about 5 fully fresh retakes.
+- **Strict timer**: `DURATION_S` = 25 min (stage 1) / 12 min (stage 2). `state.deadline` (and the `deadline_at` column) is fixed at the start; the clock keeps running while the tab is closed. Every route checks it: after `deadline + 5 s` an answer is not scored. Instead `expire()` scores the question on screen with the last autosaved pick (only if saved before the deadline), and every question not reached is a miss on a medium item (b = 0), so running out the clock never helps. An answer arriving inside the 5 s grace counts, then the stage ends (`ended_by = 'timeout'`). The browser shows a floating countdown corrected for clock skew (`serverNow`), and submits the pick at zero.
+- **Autosave and resume**: `/api/aptitude/sync` stores `{q, c, at}` in a separate `draft` column every 15 s, 400 ms after a pick changes, and on `visibilitychange`/`pagehide` (sendBeacon). It never writes `state`, so it cannot race an answer. Reopening `/aptitude` shows a **Resume diagnostic** banner with the live time left and the number of locked answers. Resuming returns the same question and the saved pick; answered questions cannot be changed. Resuming after the deadline shows the result.
 - **Scores**: section score = 100 / (1 + e^(−1.2θ)), θ = 0 → 50 (about a campus pass). Stage 1 overall is weighted by target: finance/analyst 0.4/0.3/0.15/0.15 (Q/L/V/SJT); people roles 0.15/0.2/0.35/0.3; business 0.25 each; selective companies 0.35/0.35/0.15/0.15; otherwise 0.3/0.3/0.2/0.2. Stage 2 overall = the domain score.
 - **Diagnostic** = 0.55 × stage 1 + 0.45 × stage 2 (either alone if only one is done).
 - **Weak topics**: topics of missed items, easiest misses first; merged with older focus areas (newest first, max 6).
+- **After the stage**: every question shown is listed with the student's answer, the correct answer and an explanation (time-outs included), plus the percentile against other TRINETRA students (`my_percentiles()`: latest completed attempt per student; domain within the same track; ties count half).
 - **Security**: banks, answers and engine state never reach the browser. `/answer` accepts only the question the server asked last, measures time on the server, and the unique key stops double scoring. The review with answers is sent only after the attempt is complete. In-progress attempts from before the two-stage engine (no `state.stage`) are abandoned and restarted.
 
 ## 6. How the diagnostic tunes the voice interview
@@ -152,6 +160,22 @@ level = 1 if score < 45, 3 if score > 70, else 2      (2 by default)
 The `(app)` group layout checks the session, shows `SetupNotice` when Supabase env is missing, and wraps pages in `AppShell`. On desktop that is a sidebar; on mobile, a top bar plus bottom tabs.
 Design tokens live in `app/globals.css` (light glass): mist page `#eef2f8` with fixed colour blooms, glass `rgba(255,255,255,.62)` + 22px blur + white rim (`.glass`, `.glass-strong`), ink `#161b4a`, lapis `#3340c4`, kumkum `#e8483b`, jade ok, saffron warn, crimson bad; fonts Unbounded (display) + Hanken Grotesk (body). Shared pieces are in `components/ui.tsx`: Button, Card, PageHeader, Field, Badge, ScoreRing, Meter, Notice, EyeMark/Logo (owner's three-segment mark, black), RadarChart (pure SVG, no chart library; red dashed ring = 50).
 
+## 7a. Hidden ops console
+
+- **URL**: `ADMIN_CONSOLE_PATH` (default `/ops/console-x9`). The proxy (`proxy.ts`) rewrites it to the internal route `/ops-internal` **only when the verified JWT carries the admin role**. Everyone else, signed out included, gets the ordinary 404 page, and so does `/ops-internal` requested directly. No link to it exists anywhere in the app, sitemap or robots file. It is sent with `X-Robots-Tag: noindex` and `Cache-Control: private, no-store`.
+- **Defence in depth**: the path only hides the console. Four layers enforce it: the proxy check, the layout check (`getAdmin()` → `notFound()`), the API check (`/api/ops/analytics` → 404), and Postgres itself (`admin_analytics()` raises unless `is_admin()`; admin read policies use `is_admin()`). The console uses the admin's own session; no service key is involved.
+- **Dashboard**:
+  - students taking a test now (synced in the last 15 minutes);
+  - students, sign-ups today and this week, DAU / WAU / MAU and stickiness;
+  - daily sign-ups, active students, tests started and completed (7 / 30 / 90 days, CSV);
+  - completion funnel per stage (completed, timed out, abandoned);
+  - weekly retention cohorts, weeks 1–4 (CSV);
+  - streams and top colleges with average diagnostic;
+  - a score heatmap by section in 10-point bands, with median and 90th percentile;
+  - question bank coverage by difficulty;
+  - item analysis for all 240 items: shown, answered, pass rate, average time, upper–lower discrimination (top 27 % − bottom 27 %) and point-biserial. Flags are too few answers, too easy (> 90 %), too hard (< 15 %), weak discrimination (< 0.2) and check answer key (D < 0). It has a CSV export with a guard against spreadsheet-formula injection.
+- **Live**: the page refreshes its data every 30 s while visible (pause button).
+
 ## 8. API reference
 
 All routes are `POST` and need a signed-in session (`401` otherwise, `503` if Supabase is not configured), except `/api/status` and `/api/log`.
@@ -167,12 +191,14 @@ All routes are `POST` and need a signed-in session (`401` otherwise, `503` if Su
 | `/api/interview/analyze` | `{ audio (b64), mime, question }` | `{ delivery }` | – |
 | `/api/interview/report` | `{ turns, plan }` (profile read from DB) | `{ id, report, metrics }` | `interviews`, `readiness` |
 | `/api/review` | `{}` (everything read from DB) | `{ review, saved }`; reuses a review under 60 s old with the same inputs | `reviews` |
+| `/api/aptitude/sync` | `{ attemptId, questionId, choice \| null }` | `{ ok, remaining }`, or the finished stage after the deadline | `aptitude_attempts.draft`, `last_sync_at` |
+| `GET /api/ops/analytics` | `?days=7\|30\|90[&format=csv&table=items\|daily\|cohorts]` | analytics JSON or CSV; **404 unless admin** | – |
 | `/api/tts` | `{ text }` | PCM stream (always the one server voice) | – |
 
 ## 9. Supabase setup (one time)
 
 1. Create a free project at supabase.com (region: Mumbai `ap-south-1`).
-2. **SQL editor** → paste and run `supabase/migrations/20261205000000_init.sql`, then `20261205010000_multistream.sql`, then `20261205020000_reviews.sql` (each in a new query).
+2. **SQL editor** → paste and run `supabase/migrations/20261205000000_init.sql`, then `20261205010000_multistream.sql`, then `20261205020000_reviews.sql`, then `20261206000000_admin_timer_history.sql` (each in a new query). To make someone an admin, run the `update auth.users …` snippet at the bottom of the last file with their email; they sign out and in again.
 3. **Project settings → API keys**: copy the URL, the publishable key and the secret key into `web/.env.local` (see `.env.local.example`). The secret key stays server-side only.
 4. **Authentication → URL configuration**: Site URL `http://localhost:3107`; add redirect URL `http://localhost:3107/auth/callback` (and the production URL later).
 5. Optional Google sign-in: enable the Google provider with an OAuth client, then set `NEXT_PUBLIC_GOOGLE_AUTH=1`.

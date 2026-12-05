@@ -20,6 +20,7 @@ Vercel → **Settings → Environment Variables**. Add each one for **Production
 | `SUPABASE_SECRET_KEY` | yes | server only: mark it **Sensitive** |
 | `GEMINI_API_KEY` | yes | resume reading, questions, reports |
 | `SARVAM_API_KEY` | yes | interviewer voice and speech-to-text |
+| `ADMIN_CONSOLE_PATH` | recommended | Secret path of the ops console, e.g. `ops/k7q2-console` (letters, digits, dashes). Default `ops/console-x9`; `off` disables it. Admins only either way. |
 | `NEXT_PUBLIC_SITE_URL` | optional | e.g. `https://trinetra-ochre.vercel.app` or your own domain. Without it the Vercel production domain is used. |
 
 Without the Supabase variables every app page shows a "Connect Supabase" notice instead of crashing.
