@@ -1,0 +1,65 @@
+[
+  {
+    "id": "general",
+    "name": "General IT services",
+    "pattern": "A typical fresher interview: technical basics, your projects, then HR questions.",
+    "tech_topics": ["OOP", "DBMS", "SQL", "Operating Systems", "Data Structures", "Algorithms", "Programming", "Computer Networks"],
+    "technical_count": 4,
+    "hr_count": 3,
+    "hr_extra": []
+  },
+  {
+    "id": "tcs",
+    "name": "TCS",
+    "pattern": "Commonly reported: a technical round on programming basics, OOP, DBMS and your project, then managerial and HR questions.",
+    "tech_topics": ["Programming", "OOP", "DBMS", "SQL", "Operating Systems", "Software Engineering"],
+    "technical_count": 4,
+    "hr_count": 3,
+    "hr_extra": ["Why do you want to work at {company}?", "What do you know about {company}?"]
+  },
+  {
+    "id": "infosys",
+    "name": "Infosys",
+    "pattern": "Commonly reported: HR-heavy interview with basic technical questions on DBMS, OOP and your project.",
+    "tech_topics": ["DBMS", "SQL", "OOP", "Programming", "Software Engineering"],
+    "technical_count": 3,
+    "hr_count": 4,
+    "hr_extra": ["Why {company} and not any other company?", "What do you know about {company}'s training programme?"]
+  },
+  {
+    "id": "accenture",
+    "name": "Accenture",
+    "pattern": "Commonly reported: strong focus on communication and HR, with light technical questions on your project and basics.",
+    "tech_topics": ["Software Engineering", "Cloud", "DBMS", "OOP", "Web"],
+    "technical_count": 2,
+    "hr_count": 5,
+    "hr_extra": ["Why do you want to join {company}?", "How would you explain your project to a client who is not technical?"]
+  },
+  {
+    "id": "cognizant",
+    "name": "Cognizant",
+    "pattern": "Commonly reported: technical round on OOP, SQL and your project, followed by HR.",
+    "tech_topics": ["OOP", "SQL", "DBMS", "Programming", "Data Structures", "Web"],
+    "technical_count": 4,
+    "hr_count": 3,
+    "hr_extra": ["Why {company}?"]
+  },
+  {
+    "id": "wipro",
+    "name": "Wipro",
+    "pattern": "Commonly reported: technical basics and your project, then HR questions on relocation and commitment.",
+    "tech_topics": ["Programming", "OOP", "DBMS", "Operating Systems", "Computer Networks"],
+    "technical_count": 3,
+    "hr_count": 4,
+    "hr_extra": ["Why do you want to join {company}?"]
+  },
+  {
+    "id": "product",
+    "name": "Product company (DSA-heavy)",
+    "pattern": "Data structures and problem solving explained out loud, plus deep questions on your project.",
+    "tech_topics": ["Algorithms", "Data Structures", "Operating Systems", "DBMS", "OOP"],
+    "technical_count": 5,
+    "hr_count": 2,
+    "hr_extra": []
+  }
+]

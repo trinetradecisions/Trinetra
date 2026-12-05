@@ -1,0 +1,21 @@
+# Secrets: never commit real keys (web/.env.local holds them)
+.env
+.env.*
+!.env.local.example
+**/.env.local
+
+# Build output and dependencies
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Editors / OS / tools
+.DS_Store
+Thumbs.db
+.vercel
+.claude/settings.local.json
+*.log

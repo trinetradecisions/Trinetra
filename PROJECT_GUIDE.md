@@ -1,0 +1,212 @@
+# TRINETRA (formerly MockPanel): project guide for coding agents
+
+> **Read this first, then do the task you were given.** This file is the single source of truth for what TRINETRA is,
+> what the owner has decided, how the code fits together, and what is left to do.
+> **Keep it current:** when you change behaviour, a decision, a file's role, an env var, or finish/add a task,
+> update the matching section and add a line to the [Change log](#11-change-log) in the same piece of work.
+
+Last updated: 2026-12-05
+
+---
+
+## 1. What we are building
+
+**TRINETRA** (renamed from MockPanel on 2026-12-05) is a placement-prep platform for **graduates of every stream** in India (engineering, business, commerce, arts, science):
+sign in, build a profile from a resume PDF (text or scanned), take a **two-stage adaptive diagnostic**
+(stage 1 general aptitude + situational judgement for everyone; stage 2 a domain assessment routed by target role),
+then talk to **Emma**, an AI interviewer, for about 15 minutes. The diagnostic and past interviews set the interview's difficulty
+(Foundation / Standard / Stretch), and Emma's background follows the student's track.
+Emma asks questions built from *that student's* projects, skills and scores, follows up on what they say, and at the end the
+student gets a report: scores, what they said word for word (fillers, restarts), what was missing, and a model answer.
+
+- Owner: a solo founder (budget ~₹1 lakh, ~3 months). Users: tier-2/3 college graduates of all streams; later the college placement officer (TPO).
+- Status: local prototype with **Supabase** (auth, Postgres + RLS, private resume storage). Not deployed.
+  Supabase is connected (project URL + keys in `web/.env.local`, migration 1 run). **Migration 2 (`20261205010000_multistream.sql`) must be run** before the app pages work.
+- Full architecture (schema, RLS, PDF pipeline, aptitude engine, pages, API): **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+## 2. Owner's decisions (do not change without asking)
+
+| Area | Decision |
+|---|---|
+| Language | **Indian English only.** No Telugu/Hindi. Judge clarity and content, never accent; Indian phrasing ("I am having two projects") is not penalised. |
+| Interview shape | **No fixed HR / technical / company rounds.** Every interview is generated from the student's profile, projects and scores. |
+| Feel | Must **not sound or feel like AI**. Warm, human, soft-spoken. Must **remember** (within the interview and across past interviews) and ask **only relevant questions**: nothing out of context, never a technology the student did not mention. |
+| Follow-ups | Before a follow-up, briefly recap what the student said ("Oh okay, so you handled the login part…"), then ask. |
+| Answer length | **Never cap answer length or time.** Let students talk. |
+| Turn taking | **No "I'm done" button.** End of answer is detected from silence. |
+| Interviewer | Name **Emma** (a foreign name was requested; was "Ravi"). Voice: female, soft. **One voice system-wide: Sarvam `simran_en_therapist`, pace 1.1.** Students cannot pick a voice (the `/voices` picker was removed on request). |
+| Streams | **All graduates**, not only engineers. Stage 2 tracks: software, core engineering, business, finance, people & communication. |
+| Coding | **No coding challenges / code editor / code runner** (owner said remove it). Technical tracks use MCQs only. |
+| UI | **Light glass** (owner's call: "glass UI, not dark", premium look). Tokens in `app/globals.css`: mist `#EEF2F8` page with coloured light blooms, translucent white `.glass` / `.glass-strong` panels, ink `#161B4A`, lapis `#3340C4` primary, kumkum `#E8483B` for the third stage and live moments only, jade ok, saffron warn. Fonts: Unbounded (display, h1 and wordmark) + Hanken Grotesk (body, tabular numbers). **Logo**: the owner's mark (`Documents/Trinetra/Logo.png`, three hexagonal segments = three eyes) redrawn as SVG in `EyeMark` (`components/ui.tsx`), **in black** as the owner asked; same in `public/icon.svg` and the OG image. Pieces in `components/ui.tsx`. The interview room uses the same light design; orb is **lapis when Emma speaks**, **jade when listening**, violet when thinking. No all-caps eyebrow labels. |
+| Accounts | Supabase Auth: email + password; Google button behind `NEXT_PUBLIC_GOOGLE_AUTH=1`. Hosted free Supabase project. |
+| Data rules | Students read only their own rows and write only facts about themselves (profile, experiences). Scores, parsed resumes, readiness and interviews are written by the server (admin client after the user check). |
+| Vendors | **APIs only for now.** Google (Gemini) wherever possible; Sarvam for the voice. No local/self-hosted models, no training yet (plan parked in `IN_HOUSE_TRAINING_PLAN.md`). |
+| Skips | Skipping (or "I don't know") must leave that **whole topic**: no follow-up, and later planned questions on the same ground are dropped. |
+| Cost | Target ₹0–500/month while building. **No new paid API or plan without the owner's OK.** Sarvam: Pay-As-You-Go with ~100 credits (TTS v4-flash ₹2 per 1,000 chars ≈ ₹3–5 per interview). |
+| Privacy | Gemini **free tier is for development only** (Google may use inputs). Switch to a paid/compliant setup before real student data. |
+
+## 3. Rules for agents
+
+- **Secrets:** keys live only in `web/.env.local` (git-ignored). Never print, read back, log, commit or copy them anywhere (including memory or docs). Use variable names only.
+- **Next.js 16.5 is newer than your training data.** Before changing Next.js code, read the relevant guide in `web/node_modules/next/dist/docs/` (see `web/AGENTS.md`, which `next dev` regenerates: don't edit it).
+- Check work with `npx tsc --noEmit` and `npx eslint src` (run in `web/`). Both must be clean.
+- The dev server is launched from `C:\Users\chanu\Projects\.claude\launch.json`, config **`mockpanel`** (port **3107**). Don't start servers with plain shell commands.
+- The in-app browser **blocks the microphone**: there the interview falls back to typed answers. Real voice (mic, silence detection, speech recognition) can only be tested by the owner in Chrome at http://localhost:3107.
+- Don't install SDKs (e.g. Sarvam's) unless asked: we call REST APIs with `fetch`.
+- Not a git repo yet. Don't commit/push unless asked.
+- **Supabase:** never use the admin client (`createAdminClient`) without `requireUser()` first, never in client code. New tables need RLS + policies in a new migration file under `supabase/migrations/`. `aptitude_attempts` must be selected with explicit columns (students can't read `state`).
+- Aptitude answers and the engine state must never reach the browser before the attempt is complete.
+- Free-tier Gemini quotas are small: don't burn calls in loops when testing; Sarvam calls cost real credits (a few paise each).
+
+## 4. How to run
+
+```powershell
+cd C:\Users\chanu\Projects\placement-interview-ai\web
+npm install
+npm run dev -- -p 3107
+```
+
+Pages: `/` (landing, static), `/placement-test` (public explainer, static), `/login`, `/dashboard`, `/profile`, `/aptitude`, `/interview`, `/reports`, `/reports/[id]`.
+SEO files: `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest`, `/opengraph-image`.
+
+### Environment (`web/.env.local`, see `.env.local.example`)
+
+| Variable | Needed | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | yes | Supabase project (anon key also accepted as `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Missing → setup notice. |
+| `SUPABASE_SECRET_KEY` | yes | Server-only admin key (or `SUPABASE_SERVICE_ROLE_KEY`) for score/report writes. |
+| `NEXT_PUBLIC_GOOGLE_AUTH` | optional | `1` shows "Continue with Google". |
+| `NEXT_PUBLIC_SITE_URL` | for production | Real domain for canonical URLs, Open Graph, sitemap, robots. Default `http://localhost:3107`. |
+| `GEMINI_API_KEY` | yes (else offline mode) | All AI text: planning, live turns, audio analysis, report, resume parsing. Also backup voice. |
+| `SARVAM_API_KEY` | yes for good voice | Emma's voice (Bulbul TTS). Without it, Gemini TTS is used (tiny free quota). |
+| `GEMINI_FAST_MODEL`, `GEMINI_PLAN_MODEL`, `GEMINI_MODEL` | optional | Put a model at the front of the fast / plan / smart chain. |
+| `TTS_PROVIDER` | optional | `gemini` to prefer Gemini TTS over Sarvam. |
+| `SARVAM_TTS_SPEAKER`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_PACE`, `SARVAM_TTS_TEMPERATURE` | optional | Override the one interviewer voice for everyone (default in `lib/voices.ts`). Temperature default 0.2 keeps the voice consistent. |
+| `GEMINI_TTS_MODEL`, `GEMINI_TTS_VOICE`, `GEMINI_TTS_STYLE` | optional | Backup voice (default `gemini-3.8-flash-lite-tts`, voice `Achernar`, female). |
+
+Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired model. It's harmless (the chain falls back) but can be deleted.
+
+## 5. Tech stack
+
+- Next.js 16.5 (App Router, `src/`, `proxy.ts` instead of middleware), React 19, Tailwind 4, TypeScript.
+- **Supabase**: `@supabase/ssr` (cookie sessions, `getClaims()`), `@supabase/supabase-js` (admin client). Postgres with RLS, private Storage bucket `resumes`. Cached reaction clips live in `localStorage`.
+- **pdf-parse** 2.x (pdf.js) for the resume text layer; listed in `serverExternalPackages` in `next.config.ts` (must not be bundled).
+- **Gemini REST** (`generativelanguage.googleapis.com/v1beta`, header `x-goog-api-key`, JSON output via `responseMimeType`; `responseJsonSchema` when a schema is passed, e.g. resume parsing). A reply that is not valid JSON counts as a failed model and the next model in the chain is tried.
+  Models that work on this key (Dec 2026): `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-flash-lite-latest`, `gemini-3.5-flash`, `gemini-3.8-flash` (sometimes 503).
+  **`gemini-2.5-*` are retired (404).** Google Cloud TTS (Chirp) does *not* work with this key (needs OAuth).
+- **Sarvam TTS**: `POST https://api.sarvam.ai/text-to-speech/stream`, header `api-subscription-key`, body
+  `{text, language_code:"en-IN", model:"bulbul:v4-flash"|"bulbul:v3", speaker, pace, temperature, speech_sample_rate:24000, output_audio_codec:"linear16"}`
+  → raw PCM s16le 24 kHz mono, first audio in ~0.3–0.5 s. An unknown speaker returns a 400 that lists all valid speakers (free way to get the list).
+- Browser: Web Audio (orb levels, progressive PCM playback), MediaRecorder (webm/opus answer recording), Web Speech API `en-IN` (live captions).
+
+## 6. Code map (`web/src`)
+
+| File | Role |
+|---|---|
+| `app/page.tsx` | Public landing page (static; JSON-LD Organization, WebSite, WebApplication, FAQPage). |
+| `app/placement-test/page.tsx` | Public explainer of the diagnostic (static; JSON-LD BreadcrumbList + one Quiz per stage/track). |
+| `app/layout.tsx`, `lib/site.ts`, `components/JsonLd.tsx` | Root metadata (metadataBase, title template, OG, Twitter), SEO constants, safe JSON-LD script. |
+| `app/sitemap.ts`, `app/robots.ts`, `app/manifest.ts`, `app/opengraph-image.tsx`, `public/icon.svg` | Generated SEO files and the share card. Private pages are noindex via `app/(app)/layout.tsx` metadata and disallowed in robots. |
+| `app/login`, `components/LoginForm.tsx`, `app/auth/callback`, `app/auth/signout`, `app/reset-password` | Auth (email/password, Google, reset). |
+| `proxy.ts` | Refreshes the Supabase session; redirects signed-out users from app pages to `/login`. |
+| `app/(app)/layout.tsx`, `components/AppShell.tsx`, `components/SetupNotice.tsx` | Signed-in shell (sidebar / mobile tabs); setup notice when env is missing. |
+| `app/(app)/dashboard` | Diagnostic portal: 4-step funnel (profile → stage 1 → stage 2 → interview), readiness ring, performance radar, interview level + trend, focus areas, recent interviews. |
+| `app/(app)/profile`, `components/ProfileEditor.tsx` | Resume upload (one multipart POST) → parse → review → apply; profile form with stream, current / highest degree, branch/specialisation, an "Earlier degrees" list (e.g. B.Tech before an MBA) and per-stream suggestions; experiences. |
+| `app/(app)/aptitude`, `components/AptitudeRunner.tsx` | Diagnostic funnel: stage cards (stage 2 unlocks after stage 1, shows the routed track), radar, runner (case/situation box, per-section progress), results + review, "Continue to stage 2". |
+| `app/(app)/interview`, `components/InterviewRoom.tsx` | Loads profile/past/readiness on the server, runs `Interview`, then opens `/reports/[id]`. |
+| `app/(app)/reports`, `app/(app)/reports/[id]` | Interview history and one report. |
+| `components/ui.tsx` | Design system pieces (Button, Card, PageHeader, Field, Badge, ScoreRing, Meter, Notice, Logo, **RadarChart** + `readinessAxes`). |
+| `components/Interview.tsx` | **The live interview loop** (see §7). Start card, full-screen room (orb, captions card, progress, level), text-mode fallback, Skip, End. |
+| `components/Orb.tsx` | Canvas "Jarvis" orb; colour by mode, reacts to audio level. |
+| `components/ReportView.tsx` | Report (props `data`, `level`): scores, delivery cards, weak areas, per-question verbatim + model answer, average response time. |
+| `lib/llm.ts` (server) | Gemini calls (`generateJson`: tiered fallback chains, cool-downs, **hedged requests** for the fast tier) and TTS (`streamSpeech`: Sarvam first, Gemini backup). Logs `[gemini] tier models -> winner ms`. |
+| `lib/engine.ts` (server) | Prompts and logic: `persona(p)` (background follows `p.track`), `planInterview` (with `Tuning` level/focus → `tuningText`), `nextTurn` (follow-up/next/repeat/clarify + drop_topic + notes), `warmupReply` (small talk), `analyzeAnswerAudio` (fillers/restarts), `buildReport`, offline fallbacks. |
+| `lib/audio.ts` (client) | `AudioEngine` (output/mic analysers, streaming playback, recording, browser-voice fallback) and `Transcriber` (Web Speech wrapper). |
+| `lib/voices.ts` | `DEFAULT_VOICE`: the one interviewer voice (server-side; the browser never sends a voice). |
+| `lib/greeting.ts` | `INTERVIEWER = "Emma"`, opening line, `LETS_START`. |
+| `lib/types.ts`, `lib/validate.ts`, `lib/metrics.ts` | Shared types, request validation, speaking metrics (wpm, fillers). |
+| `lib/supabase/{env,client,server}.ts` | Env check, browser client, server client + `createAdminClient` + `getUser` + `requireUser`. |
+| `lib/db.ts` | Table row types, `STREAMS`/`STREAM_LABEL`, `TRACKS`/`TRACK_LABEL`/`TRACK_NOTE`, `Stage`, `LEVEL_LABEL`, `SECTION_LABEL`. |
+| `lib/data.ts` (server) | `loadStudent`, `recentInterviews`, `pastMemory`, `toEngineProfile`, `interviewContext`, `profileCompleteness`. |
+| `lib/resume.ts` (server) | `checkPdf`, `extractPdfText` (pdf-parse), `parseResumePdf` (text → Gemini with a JSON schema; scanned → Gemini vision OCR), `normaliseParsed`. |
+| `lib/aptitude.ts` (server) | Two-stage adaptive engine (IRT/EAP, item pick, stage results), `routeTrack` (target role → stream → branch), `diagnosticScore`, `interviewLevel`, `focusAreas`. |
+| `data/aptitude.ts`, `data/domain.ts` (server) | Stage 1 bank (59 items: quant, logical, verbal, 14 SJT) and stage 2 banks (68 items: software 15, core 14, business 12, finance 12, people 12). |
+| `app/api/resume/parse` | Multipart upload (field `file`, ≤ 5 MB): check → store in private bucket with the student's session → parse (see ARCHITECTURE §4). |
+| `app/api/aptitude/start`, `app/api/aptitude/answer` | Start/resume a stage (`{stage, restart}`); score an answer, finish → readiness (stage scores, diagnostic, level, focus). |
+| `app/api/interview/start` | Plan the interview from the DB profile + readiness level (8 questions, each with a `source`). |
+| `app/api/interview/warmup` | Emma's reply to small talk. |
+| `app/api/interview/next` | Decide the next line for each answer. |
+| `app/api/interview/analyze` | Gemini listens to the recorded answer (webm) → verbatim with fillers/restarts. |
+| `app/api/interview/report` | Final scored report; saves to `interviews`, updates `readiness`. |
+| `app/api/tts` | Streams Emma's voice as PCM, always the one server-side voice. |
+| `app/api/log` | Dev only: prints the browser's per-answer `[latency]` line in the server log. |
+| `app/api/status` | Provider and models in use. |
+| `data/questions.json` | Question bank (used for planning hints and offline mode). |
+
+## 7. How an interview runs
+
+1. **Start:** Emma greets ("Hi Priya, I'm Emma… How are you doing?"). Meanwhile `/start` plans the interview and the short reaction clips ("Hmm, okay", "I see", the nudge) load from cache or TTS.
+2. **Small talk:** the student replies; `/warmup` returns a short human reaction plus a real project name from the profile (fixed text around it, so Emma never invents history).
+3. **Loop for each answer:**
+   - **Listening**: no button. Mic-level silence detection ends the turn after 1.5 s of silence (2.2 s if under 4 words, 2.8 s if the last word is "and/so/because/um…"). After 12 s of silence: "Take your time…". 45 s with no speech ends the turn.
+   - **Speculation**: when the student pauses (>0.7 s), `/next` is called early with the words so far. If the final text matches closely, that prepared reply is used.
+   - **Reply**: `/next` returns `follow_up` (recap + question), `next` (bridge + next planned question), `repeat` or `clarify`, plus notepad updates and `drop_topic`.
+   - **Speaking**: the bridge/recap and the question are sent as **one** TTS request (consistent voice). A filler clip plays only if the reply takes >0.7 s.
+   - **Skip / "I don't know"**: answered instantly without the model; remaining planned questions on the same topic/source, or sharing 2+ key words, are dropped.
+   - **Limits**: at most 2 follow-ups per question, 5 per interview.
+4. **End:** after the last question (or "End interview"), wait for the audio analyses (max 12 s), then `/report` builds the report, saves it to `interviews`, updates `readiness` (interview average → level) and the browser opens `/reports/<id>`. Weak areas are revisited next time.
+5. **Difficulty:** the level (1–3) from `readiness` shapes the plan prompt and how hard follow-ups probe (ARCHITECTURE §6).
+
+## 8. Latency (main open concern)
+
+- Owner reports lag after answering. Breakdown per answer is logged as `[latency] answer N: silence wait …, reply ready +… ms (prepared during pause | asked after answer), voice started +… ms` in the **server log** (via `/api/log`) and the browser console.
+- Known costs: the silence wait (1.5 s by design); free-tier Gemini 1–3.5 s (sometimes up to 7 s; hedging fires a second model after 2 s); Sarvam first audio 0.3–0.5 s.
+- Ideas not done yet: paid Gemini tier (faster, steadier; needs owner OK); stream the model output and start TTS on the `say` field; move notepad updates to a background call; shorter silence wait if the answer is clearly complete.
+
+## 9. Testing checklist
+
+- `cd web; npx tsc --noEmit; npx eslint src` must be clean; `npx next build` before big changes ship.
+- With Supabase connected: sign up → profile (stream, degree; upload a text PDF and a scanned PDF, apply) → stage 1 (20 questions incl. SJT, results, review) → "Continue to stage 2" (8 questions on the routed track) → dashboard radar + diagnostic + level → interview (Emma's background matches the track) → report saved under /reports.
+- Test resumes: `C:\Users\chanu\AppData\Local\Temp\claude\s\757627602547\scratchpad\pdf\` held a text B.Com resume and an image-only BA resume (made with headless Edge); recreate them if the scratchpad was cleared.
+- SEO: `/` and `/placement-test` must stay static (○ in `next build`); check `/robots.txt`, `/sitemap.xml`, `/opengraph-image`, and validate JSON-LD at validator.schema.org.
+- RLS check: in the SQL editor, `set role authenticated; select state from aptitude_attempts;` must fail.
+- In the in-app browser (typed mode): Start → small talk → answer → see follow-up with recap → Skip → topic dropped (the counter shrinks) → End interview → report renders.
+- API smoke tests with `curl` against `localhost:3107` (`/api/interview/next`, `/warmup`, `/api/tts`), using a sample profile. Don't hammer: free quotas.
+- The owner tests real voice in Chrome; then read the `[latency]` lines in the server log.
+
+## 10. Backlog (owner's priorities first)
+
+1. **Cut perceived lag further** (see §8), using the owner's next voice test logs.
+2. Verify voice consistency with `simran_en_therapist` (temperature 0.2, one TTS request per turn); tune pace if asked.
+3. **Run migration 2** (`supabase/migrations/20261205010000_multistream.sql`) and test the full flow end-to-end (owner signs up; agents must not enter passwords).
+4. TPO dashboard (class join code, readiness, weak topics, CSV export). See `SPEC.md` §2.
+5. Deployment (Vercel; keep request bodies < 4.5 MB: webm answers are small).
+6. Before real students: rotate the Gemini and Sarvam keys (both were pasted in chat), move off the Gemini free tier.
+7. Grow the banks (≥ 40 per section / track) and calibrate item difficulty from real responses. Stage 2 tracks have 12-15 items each: thin for retakes.
+8. Interview question bank (`data/questions.json`) is still tech-heavy: offline-mode plans for non-tech tracks are generic. Add business/finance/people bank questions.
+9. Later: Sarvam STT instead of browser recognition (₹0.49/min); in-house training (parked).
+
+Docs: `docs/ARCHITECTURE.md` (platform architecture), `SPEC.md` (original MVP spec; its fixed "HR/technical/company rounds" are **superseded** by §2), `ARCHITECTURE_BENCHMARK.md` (vendor research), `IN_HOUSE_TRAINING_PLAN.md` (parked).
+
+## 11. Change log
+
+Newest first. One line per change, written by whoever made it.
+
+- 2026-12-05: **Renamed to TRINETRA + light glass redesign** (owner request: "$1000 website, glass UI not in dark"). New tokens/fonts (see Decisions → UI), floating glass sidebar and phone tab bar, rebuilt landing page (headline, readiness lens, three eyes = three stages, sample report moment, streams, FAQ, CTA), restyled sign-in, `/placement-test`, OG image, manifest, favicon; orb recoloured for light. Owner's logo redrawn as black SVG. Project put under git (one repo; the Create Next App scaffold repo in `web/.git` was moved out to a backup) and pushed to `github.com/trinetradecisions/Trinetra`.
+
+- 2026-12-05: Migration 2 applied by the owner; signed-in flow tested live: resume parse (MBA + earlier B.Tech text PDF 3.5 s; scanned BA via OCR 3.9 s), stage 1 (20 unique, SJT included) → stage 2 (8 unique business cases) → readiness, diagnostic, level, dashboard radar. Fixed the dev `Date.now()` prerender error on every signed-in page: `await io()` in `lib/supabase/server.ts` `createClient` (the Supabase client reads the clock). Test rows were deleted afterwards.
+
+- 2026-12-05: **Several degrees per student** (owner asked: masters students have more than one). `profiles.education` jsonb (≤ 6 earlier degrees, newest first) in migration 2; top-level degree/branch/college/year/CGPA = current or highest degree (degree limit 40 → 60). Resume parser extracts every degree; profile form has an "Earlier degrees" list; the interviewer prompt sees them.
+
+- 2026-12-05: Migration `20261205010000_multistream.sql` now ends with `notify pgrst, 'reload schema'` so the REST API sees the new columns at once. Checked live: the columns were not there yet (migration not run).
+
+- 2026-12-05: **Multi-stream funnel + SEO.** All graduate streams (profile `stream`, `degree`); stage 1 adds a Situational Judgement section (14 CAR/STAR items, 5 per section → 20 questions); stage 2 domain assessment routed by `routeTrack` to software / core / business / finance / people (68 new items; technical MCQs or case scenarios); diagnostic = 55% general + 45% domain → interview level; interviewer persona follows the track. Resume fix ("Could not read this PDF right now" was Gemini returning broken JSON): one multipart route, pdf-parse text first, Gemini vision OCR for scanned PDFs, JSON schema output, invalid JSON → next model. One fixed voice (removed `/voices` and the browser voice override). Radar charts (dashboard, diagnostic, landing). SEO: static landing, `/placement-test`, metadata/OG/Twitter, OG image, sitemap, robots, manifest, JSON-LD. Coding challenges were requested then dropped by the owner. New migration `20261205010000_multistream.sql`.
+
+- 2026-12-05: **Supabase platform upgrade.** Supabase Auth (email/password, optional Google), `proxy.ts` session refresh, schema + RLS migration, private resume bucket; dark design system (`globals.css`, `ui.tsx`), app shell; landing, dashboard, profile (resume PDF → Gemini parse → review → apply), adaptive aptitude diagnostic (45-item bank, IRT/EAP), readiness → interview level 1–3 tuning plan + follow-ups; interviews saved to Postgres with `/reports`; voice interview restyled to the new design; all AI routes require sign-in. Removed `Setup.tsx`, `/api/resume` and the localStorage history. Architecture doc: `docs/ARCHITECTURE.md`.
+
+- 2026-12-05: Added this guide.
+- 2026-12-05: Lag + voice consistency: Sarvam temperature 0.2; recap/bridge + question spoken as one TTS request; filler clip only when the reply takes >0.7 s; silence measured from mic level (not late recognition events); 150 ms final-transcript wait; fuzzy match for replies prepared during pauses; speculation also during small talk; `[latency]` breakdown sent to `/api/log`.
+- 2026-12-05: Voice trial page `/voices` (42 Sarvam female English voices, speed slider, choice saved per browser); default voice `simran_en_therapist` at pace 1.1.
+- 2026-12-05: Interviewer renamed Ravi → Emma; female voice; softer persona; backup Gemini voice Achernar.
+- 2026-12-05: Voice moved to Sarvam Bulbul (the Gemini TTS free quota ran out → robotic browser voice). Small talk at the start, a warmer persona, skips drop the whole topic, hedged Gemini requests, speculative `/next` during pauses.
+- 2026-12-05: First full build: Jarvis orb UI, silence-based turn taking, profile-driven plan, follow-ups with recap, memory across interviews, audio analysis of fumbling, report.

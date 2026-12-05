@@ -1,0 +1,192 @@
+# TRINETRA platform architecture (Supabase)
+
+How the placement-prep platform fits together: database schema, Row-Level Security, the resume PDF pipeline, the two-stage adaptive diagnostic, page layout, the API plan and technical SEO.
+TRINETRA (formerly MockPanel) serves graduates of every stream (engineering, business, commerce, arts, science).
+For the rules and current status, see [PROJECT_GUIDE.md](../PROJECT_GUIDE.md).
+
+---
+
+## 1. Overview
+
+```
+Browser (Next.js pages, glass UI)                    Next.js server (route handlers, server components)            Supabase
+────────────────────────────────                     ─────────────────────────────────────────────────            ────────
+/login  ── email+password / Google ─────────────────────────────────────────────────────────────────────────────▶ Auth
+/profile ─ POST /api/resume/parse (multipart) ▶ requireUser → size + checkPdf → upload as the student (RLS) ──▶ Storage "resumes"
+                                              → pdf-parse text ─┬─ enough text → Gemini (text, JSON schema)
+                                                                └─ scanned PDF → Gemini vision OCR (JSON schema)
+                                              → admin insert into resumes (parsed JSON) ───────────────────────▶ Postgres
+         ─ student reviews + applies ──────────────────────────────────── profiles / experiences (RLS: own rows) ▶ Postgres
+/aptitude ─ POST /api/aptitude/start|answer ▶ requireUser → stage 1 general | stage 2 domain (routeTrack)
+                                              → adaptive engine (banks + state server-only)
+                                              → admin writes attempts, responses, readiness ────────────────────▶ Postgres
+/interview ─ POST /api/interview/start ─────▶ requireUser → profile + past interviews + readiness from DB
+                                              → planInterview(level, focus) → Gemini
+           ─ /next, /warmup, /analyze, /tts ▶ requireUser → Gemini / Sarvam
+           ─ POST /api/interview/report ────▶ requireUser → buildReport → admin insert interviews,
+                                              update readiness (interview_avg, interview_level) ─────────────────▶ Postgres
+/, /placement-test ─ static, prerendered (SEO); /dashboard, /reports ─ server components read with the student's session (RLS) ◀───────────────────────────────── Postgres
+```
+
+Two Supabase clients on the server (`web/src/lib/supabase/server.ts`):
+
+- **`createClient()`**: acts as the signed-in student (publishable key + session cookie). Every read and every student-owned write goes through it, so RLS applies.
+- **`createAdminClient()`**: secret key, bypasses RLS. Used **only** in route handlers, **only after** `requireUser()`, and only for data students must not write themselves (scores, parsed resumes, readiness, interviews). Never imported by client code (`server-only`).
+
+`src/proxy.ts` (Next 16's renamed middleware) refreshes the session cookie on every request and redirects signed-out visitors away from `/dashboard`, `/profile`, `/aptitude`, `/interview`, `/reports`. Server components and route handlers verify again with `auth.getClaims()` (the proxy is not the security boundary).
+
+## 2. Database schema
+
+Migrations (run in order in the Supabase SQL editor, or `supabase db push`):
+1. [`20261205000000_init.sql`](../supabase/migrations/20261205000000_init.sql): tables, RLS, storage. Run once (it is not re-runnable: policies and triggers already exist the second time).
+2. [`20261205010000_multistream.sql`](../supabase/migrations/20261205010000_multistream.sql): streams, stages, tracks, SJT and domain scores. Safe to re-run.
+
+| Table | Key columns | Written by |
+|---|---|---|
+| `profiles` | `id` (= auth user), full_name, college, **stream** (`engineering`/`business`/`commerce`/`arts`/`science`/`other`/''), **degree** (current / highest, ≤ 60), branch (specialisation, ≤ 60), **education** (jsonb array ≤ 6 of earlier degrees `{degree, branch, college, year, score}`, newest first), grad_year, target_role, company_type (`service`/`product`/`any`), experience_level (`fresher`/`intern`/`experienced`), skills[], domains[], cgpa, coding_score, summary, notes, onboarded | Trigger on sign-up creates the row; the student updates it |
+| `experiences` | user_id, kind (project/internship/job/hackathon/certification/other), title, org, summary, role (own part), tech[], domain, period, source (`manual`/`resume`), sort | Student (CRUD own) |
+| `resumes` | user_id, storage_path, file_name, size_bytes, status (`uploaded`/`parsed`/`failed`), parsed (jsonb), error | Server (admin) after parsing |
+| `aptitude_attempts` | user_id, target_role, company_type, level, status (`in_progress`/`completed`/`abandoned`), **stage** (`general`/`domain`), **track** (`software`/`core`/`business`/`finance`/`people`, domain only), **state (jsonb, hidden)**, quant, logical, verbal, **sjt**, **domain**, overall, weak_topics[] | Server (admin) |
+| `aptitude_responses` | attempt_id, user_id, question_id, section (`quant`/`logical`/`verbal`/`sjt`/`domain`), topic, difficulty, chosen, correct, time_ms, ability_after; unique (attempt_id, question_id) | Server (admin) |
+| `readiness` | user_id (PK), quant, logical, verbal, **sjt**, aptitude (stage 1 overall), **domain**, **track**, **diagnostic** (stage 1 + 2), interview_avg, **interview_level (1–3)**, focus_areas[] | Server (admin) |
+| `interviews` | user_id, level, profile (snapshot), plan, turns, metrics, report (jsonb), overall, weak_areas[] | Server (admin) |
+
+All tables have `updated_at`/`created_at` timestamps and `on delete cascade` from `auth.users`, so deleting an account deletes everything.
+
+## 3. Row-Level Security
+
+RLS is **enabled on every table**. Principle: *a student can read only their own rows, and can write only facts about themselves, never judgements about themselves.*
+
+| Table | select | insert | update | delete |
+|---|---|---|---|---|
+| profiles | own | (trigger) | own | – |
+| experiences | own | own | own | own |
+| resumes | own | server | – | own |
+| aptitude_attempts | own, **all columns except `state`** | server | server | – |
+| aptitude_responses | own | server | – | – |
+| readiness | own | server | server | – |
+| interviews | own | server | – | own |
+
+- Policies use `(select auth.uid()) = user_id` (the sub-select is evaluated once per query: faster).
+- `aptitude_attempts.state` holds the current question id and timing. A column-level revoke alone does nothing while a table-level grant exists, so the migration **revokes select on the table and grants it back column by column**, leaving out `state`. Consequence: client code must list columns explicitly (`select("*")` fails for students).
+- `handle_new_user()` is `security definer` with `search_path = ''` (no search-path hijacking).
+- **Storage**: bucket `resumes` is private, 5 MB, `application/pdf` only. Policies allow insert/select/delete only where the first folder of the path equals the user id: `resumes/<user_id>/<uuid>.pdf`.
+
+## 4. Resume PDF pipeline
+
+Files: `app/api/resume/parse/route.ts`, `lib/resume.ts`, `lib/llm.ts` (`generateJson` with `schema`).
+
+1. **Upload** (browser, `ProfileEditor`): one `multipart/form-data` POST with field `file`. The browser pre-checks type and size; the server checks again.
+2. **Route** (`POST /api/resume/parse`):
+   - `requireUser()`; `formData()`; reject if no file or > 5 MB (413). The proxy buffers up to 10 MB by default (`proxyClientMaxBodySize`), so 5 MB plus multipart overhead fits.
+   - `checkPdf`: real `%PDF-` header, size, refuses encrypted PDFs. Nothing reaches the AI before this.
+   - Store at `<user_id>/<uuid>.pdf` in the private `resumes` bucket **with the student's own session**, so the Storage RLS policies still decide (nobody can write into another folder).
+3. **Extract** (`parseResumePdf`):
+   - `pdf-parse` (pdf.js, Node only, kept out of the bundle via `serverExternalPackages`) pulls the text layer.
+   - **≥ 250 letters** → text mode: only the text goes to Gemini (plan tier). Fast (≈ 3 s) and cheap.
+   - **< 250 letters** (scanned/photographed resume, or pdf-parse failed) → OCR mode: the PDF goes to Gemini as `inlineData` (smart tier) and the model reads the page images (≈ 4 s).
+   - Both use **structured output** (`responseJsonSchema` = `RESUME_SCHEMA`: name, college, degree, stream, branch, grad year, CGPA (all for the current / highest degree), education[] (every other degree, e.g. the B.Tech before an MBA), skills, domains, experience level, summary, experiences[]). The model can no longer return broken JSON; if a reply still fails to parse, `generateJson` treats it as a failed model and tries the next one in the chain.
+   - The prompt covers every stream (B.Tech to BA) and treats the resume as **data** (prompt-injection guard).
+   - `normaliseParsed` whitelists keys, trims strings, bounds list sizes and enum values.
+4. **Save**: the admin client inserts into `resumes` (`parsed`, or `failed` with an error; the file stays stored either way).
+5. **Review** (browser): the student sees name, degree/branch, college, skills, domains, level and each experience, ticks what to keep and applies. Stream and degree fill the profile. Nothing changes without the student confirming.
+
+The old error "Could not read this PDF right now" came from step 3: the cheapest model returned invalid JSON for a long resume (`Expected double-quoted property name …`). The schema plus model fallback fix that.
+
+## 5. Two-stage adaptive diagnostic
+
+Files: `data/aptitude.ts` (stage 1 bank), `data/domain.ts` (stage 2 banks), `lib/aptitude.ts` (engine + routing), `app/api/aptitude/{start,answer}`.
+
+| Stage | Who | Sections | Length |
+|---|---|---|---|
+| 1 General | everyone | quantitative, logical, verbal, **situational judgement (SJT)** | 5 each = 20 questions, ~15 min |
+| 2 Domain | routed (below), unlocks after stage 1 | one track | 8 questions, ~8 min |
+| 3 Voice interview | everyone | – | ~15 min |
+
+- **Banks**: stage 1 has 59 items (15 quant, 15 logical, 15 verbal, 14 SJT). SJT items are workplace situations with a `case` text and four actions; the best one reflects ownership, honest communication and integrity (the CAR/STAR behaviours recruiters look for). Stage 2 has 68 items: software 15 and core engineering 14 (concept MCQs), business 12, finance 12 and people 12 (short case scenarios).
+- **Routing** (`routeTrack(target_role, stream, branch)`): the **target role wins** (software/IT words → software; mechanical/civil/electrical/GET… → core; finance/audit/bank/tax → finance; HR/content/media/PR/teaching/customer → people; sales/marketing/consulting/operations/analyst → business, except a data analyst with a CS background → software). Without a role: engineering → software for CS-type branches, else core; commerce → finance; arts → people; science → software for CS/maths/statistics, else business.
+- **Model**: 3-parameter logistic IRT. Discrimination a = 1.2, guessing c = 0.25, item difficulty b = (d − 3) × 0.9.
+- **Prior**: θ₀ = level (fresher 0, intern 0.3, experienced 0.6) + company (selective +0.5, mass recruiter −0.2).
+- **Ability**: EAP over a θ grid from −3 to 3, prior N(θ₀, 1), per section.
+- **Item selection**: sections run in order. The next item is the unasked one whose b is closest to the current θ, avoiding the previous topic, with slight randomness between the two best so retakes differ.
+- **Scores**: section score = 100 / (1 + e^(−1.2θ)), θ = 0 → 50 (about a campus pass). Stage 1 overall is weighted by target: finance/analyst 0.4/0.3/0.15/0.15 (Q/L/V/SJT); people roles 0.15/0.2/0.35/0.3; business 0.25 each; selective companies 0.35/0.35/0.15/0.15; otherwise 0.3/0.3/0.2/0.2. Stage 2 overall = the domain score.
+- **Diagnostic** = 0.55 × stage 1 + 0.45 × stage 2 (either alone if only one is done).
+- **Weak topics**: topics of missed items, easiest misses first; merged with older focus areas (newest first, max 6).
+- **Security**: banks, answers and engine state never reach the browser. `/answer` accepts only the question the server asked last, measures time on the server, and the unique key stops double scoring. The review with answers is sent only after the attempt is complete. In-progress attempts from before the two-stage engine (no `state.stage`) are abandoned and restarted.
+
+## 6. How the diagnostic tunes the voice interview
+
+`readiness.interview_level` (1 Foundation, 2 Standard, 3 Stretch) is recomputed after every diagnostic stage and every interview:
+
+```
+diagnostic = 0.55 × stage 1 + 0.45 × stage 2   (or whichever exists)
+score = diagnostic only                         (no interviews yet)
+      = 0.4 × diagnostic + 0.6 × interview_avg  (both; interview_avg = mean of the last 5 interviews)
+level = 1 if score < 45, 3 if score > 70, else 2      (2 by default)
+```
+
+- `planInterview(profile, past, { level, focus })` adds a difficulty block to the planning prompt: Foundation means concrete, one-idea questions; Stretch means trade-offs, edge cases, scale and deeper fundamentals. All of it stays within the student's own profile.
+- `focus_areas` (weak sections and topics) change *how* Emma asks, not *what*: weak reasoning adds one think-aloud problem; weak verbal makes her wording simpler.
+- `/next` receives the level, so follow-ups probe harder at Stretch and stay simple at Foundation.
+- **Track**: Emma's background in the persona follows `readiness.track` (or `routeTrack` before stage 2): software engineer, core engineer, sales/marketing manager, finance manager, or HR/communications manager. Planning asks concept and judgement questions in the student's own field for non-technical tracks.
+- **Voice**: one server-side voice for everyone (`lib/voices.ts` `DEFAULT_VOICE`, Sarvam `simran_en_therapist`); `/api/tts` ignores any voice the browser sends.
+- The level is shown on the dashboard, the interview start screen and each report.
+
+## 7. Pages and layout
+
+| Route | Type | Content |
+|---|---|---|
+| `/` | public, **static** | Landing: hero with example readiness radar, three-stage funnel, streams and tracks, FAQ, CTA. JSON-LD Organization, WebSite, WebApplication, FAQPage. |
+| `/placement-test` | public, **static** | Explainer of the diagnostic (stages, sections, track table, scoring). JSON-LD BreadcrumbList + Quiz per stage/track. |
+| `/login` | public | Sign in / sign up / reset; Google if `NEXT_PUBLIC_GOOGLE_AUTH=1` |
+| `/auth/callback`, `/auth/signout`, `/reset-password` | public | Code/OTP exchange, sign-out (POST), new password |
+| `(app)/dashboard` | protected | Diagnostic portal: 4-step funnel, readiness ring, **performance radar** (quant, logical, verbal, judgement, domain, interview), interview level + trend, focus areas, recent interviews |
+| `(app)/profile` | protected | Resume upload → review → apply; profile form (stream, current / highest degree, specialisation, earlier degrees list, role suggestions per stream); experiences editor |
+| `(app)/aptitude` | protected | Funnel: three stage cards (stage 2 shows the routed track, unlocks after stage 1) + radar + how scoring works + history → runner (case/situation box) → results + review, "Continue to stage 2" (`?review=<id>` for past attempts) |
+| `(app)/interview` | protected | Start card (level, focus, past) → full-screen voice room in the same design language (orb, captions card, progress) → redirect to the report |
+| `(app)/reports`, `(app)/reports/[id]` | protected | Interview history; one report (RLS makes other students' ids 404) |
+
+The `(app)` group layout checks the session, shows `SetupNotice` when Supabase env is missing, and wraps pages in `AppShell`. On desktop that is a sidebar; on mobile, a top bar plus bottom tabs.
+Design tokens live in `app/globals.css` (light glass): mist page `#eef2f8` with fixed colour blooms, glass `rgba(255,255,255,.62)` + 22px blur + white rim (`.glass`, `.glass-strong`), ink `#161b4a`, lapis `#3340c4`, kumkum `#e8483b`, jade ok, saffron warn, crimson bad; fonts Unbounded (display) + Hanken Grotesk (body). Shared pieces are in `components/ui.tsx`: Button, Card, PageHeader, Field, Badge, ScoreRing, Meter, Notice, EyeMark/Logo (owner's three-segment mark, black), RadarChart (pure SVG, no chart library; red dashed ring = 50).
+
+## 8. API reference
+
+All routes are `POST` and need a signed-in session (`401` otherwise, `503` if Supabase is not configured), except `/api/status` and `/api/log`.
+
+| Route | Body | Returns | Writes |
+|---|---|---|---|
+| `/api/resume/parse` | multipart, field `file` (PDF ≤ 5 MB) | `{ id, parsed, mode: "text"\|"ocr" }` | Storage `resumes`, `resumes` |
+| `/api/aptitude/start` | `{ stage?: "general"\|"domain", restart? }` | `{ attemptId, question, resumed }`; question has `stage, section, sectionLabel, sections, perSection, case, q, options, number, total` | `aptitude_attempts` |
+| `/api/aptitude/answer` | `{ attemptId, questionId, choice }` (−1 = skip) | `{ done:false, question }` or `{ done:true, result (stage scores, diagnostic, interview_level, focus_areas), review }` | `aptitude_responses`, `aptitude_attempts`, `readiness` |
+| `/api/interview/start` | `{}` (profile read from DB) | `{ plan, provider, level }` | – |
+| `/api/interview/warmup` | `{ profile, past, answer }` | `{ say }` | – |
+| `/api/interview/next` | `{ profile, notes, turn, recent, nextQuestion, followUpsThisQ, followUpsTotal, skipped, level }` | `{ action, say, question, notes, drop_topic }` | – |
+| `/api/interview/analyze` | `{ audio (b64), mime, question }` | `{ delivery }` | – |
+| `/api/interview/report` | `{ turns, plan }` (profile read from DB) | `{ id, report, metrics }` | `interviews`, `readiness` |
+| `/api/tts` | `{ text }` | PCM stream (always the one server voice) | – |
+
+## 9. Supabase setup (one time)
+
+1. Create a free project at supabase.com (region: Mumbai `ap-south-1`).
+2. **SQL editor** → paste and run `supabase/migrations/20261205000000_init.sql`, then `20261205010000_multistream.sql` (each in a new query).
+3. **Project settings → API keys**: copy the URL, the publishable key and the secret key into `web/.env.local` (see `.env.local.example`). The secret key stays server-side only.
+4. **Authentication → URL configuration**: Site URL `http://localhost:3107`; add redirect URL `http://localhost:3107/auth/callback` (and the production URL later).
+5. Optional Google sign-in: enable the Google provider with an OAuth client, then set `NEXT_PUBLIC_GOOGLE_AUTH=1`.
+6. Restart the dev server.
+
+## 10. Technical SEO
+
+- **Rendering**: public pages (`/`, `/placement-test`) are static, prerendered at build time (no cookie reads), so they are served from the CDN: fast TTFB and LCP. Signed-in visitors are sent from `/login` to `/dashboard` by the proxy, so the landing page does not need to know who is signed in.
+- **Metadata** (`app/layout.tsx`, `lib/site.ts`): `metadataBase` from `NEXT_PUBLIC_SITE_URL`, title template `%s · TRINETRA`, description, keywords, canonical per page, Open Graph (`en_IN`, website), Twitter `summary_large_image`, `formatDetection` off.
+- **Share card**: `app/opengraph-image.tsx` (`next/og` `ImageResponse`, 1200×630, built once).
+- **Crawling**: `app/robots.ts` allows `/` and `/placement-test` and disallows the app, `/api/`, `/auth/` and `/reset-password`; `app/sitemap.ts` lists the public pages; signed-in pages carry `robots: noindex, nofollow` from the `(app)` layout; `/login` is `noindex, follow`.
+- **Structured data** (`components/JsonLd.tsx`, `<` escaped as `<` per the Next.js JSON-LD guide): Organization, WebSite, WebApplication (EducationalApplication, free offer), FAQPage on `/`; BreadcrumbList and one schema.org `Quiz` per stage/track (`assesses`, `educationalLevel`, `timeRequired`, `numberOfQuestions`, `isAccessibleForFree`) on `/placement-test`. Validate at validator.schema.org / Google Rich Results Test after deploying.
+- **Semantics and Core Web Vitals**: one `h1` per page, `section` + `aria-labelledby`, labelled `nav`s, breadcrumb with `aria-current`, a table with `caption` and `scope`; fonts via `next/font` with `display: swap` (mono font not preloaded); no client JS on the public pages except Next's runtime; charts are inline SVG (no chart library).
+- **PWA manifest**: `app/manifest.ts` + `public/icon.svg`.
+
+## 11. Next steps
+
+- TPO view: a college placement-officer role, using a `colleges` table and `memberships`, with RLS by membership.
+- Grow the banks (≥ 40 per section / track) and calibrate item difficulty from `aptitude_responses` (estimate b from response data).
+- Non-technical entries in `data/questions.json` for the interview's offline mode and planning hints.
+- Move off the Gemini free tier before real student data (privacy).

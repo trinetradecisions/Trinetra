@@ -1,0 +1,26 @@
+/**
+ * Site-wide SEO constants and the JSON-LD helper.
+ * Set NEXT_PUBLIC_SITE_URL to the real domain in production: canonical URLs, Open Graph, the sitemap and robots.txt use it.
+ */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3107").replace(/\/$/, "");
+export const SITE_NAME = "TRINETRA";
+export const SITE_TAGLINE = "See where you stand for placements";
+export const SITE_DESCRIPTION =
+  "Free placement preparation for engineering, business, commerce, arts and science graduates: an adaptive aptitude and situational judgement test, a domain assessment routed to your target role, and AI voice mock interviews with honest feedback.";
+
+/** Public, indexable pages (everything else is behind sign-in and marked noindex). */
+export const PUBLIC_PATHS = ["/", "/placement-test"] as const;
+
+/** Schema.org nodes shared by every public page. */
+export const ORGANIZATION = {
+  "@type": "Organization",
+  "@id": `${SITE_URL}/#org`,
+  name: SITE_NAME,
+  url: SITE_URL,
+  logo: `${SITE_URL}/icon.svg`,
+};
+
+/** Serialise JSON-LD safely: "<" is escaped so a string can never close the script tag (Next.js JSON-LD guide). */
+export function jsonLdHtml(data: unknown) {
+  return { __html: JSON.stringify(data).replace(/</g, "\u003c") };
+}

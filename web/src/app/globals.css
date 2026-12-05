@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+/*
+ * TRINETRA design tokens: light "glass" theme.
+ * Trinetra = the third eye that sees clearly. Palette:
+ *   mist     #EEF2F8  cool page base (never cream)
+ *   neel     #161B4A  deep indigo ink (Neelakantha), used instead of black
+ *   lapis    #3340C4  primary actions, links, the readiness shape
+ *   kumkum   #E8483B  the third-eye mark and "live" moments only (used sparingly)
+ *   jade     #0F9A85  good / listening
+ *   saffron  #E39A1F  caution
+ * Glass = translucent white over coloured light blooms, with a fine white rim.
+ */
+:root {
+  --paper: #eef2f8;
+  --card: rgba(255, 255, 255, 0.62);       /* glass surface */
+  --card-2: rgba(255, 255, 255, 0.82);     /* raised glass / inputs */
+  --solid: #ffffff;
+  --ink: #161b4a;
+  --muted: #5b6185;
+  --line: rgba(22, 27, 74, 0.1);
+  --rim: rgba(255, 255, 255, 0.85);
+  --brand: #3340c4;
+  --brand-ink: #ffffff;
+  --brand-soft: rgba(51, 64, 196, 0.09);
+  --kumkum: #e8483b;
+  --kumkum-soft: rgba(232, 72, 59, 0.1);
+  --ok: #0f9a85;
+  --ok-soft: rgba(15, 154, 133, 0.11);
+  --violet: #6d4fd8;
+  --warn: #b7740a;
+  --warn-soft: rgba(227, 154, 31, 0.15);
+  --bad: #c42e4b;
+  --bad-soft: rgba(196, 46, 75, 0.1);
+  --glass-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.9) inset, 0 24px 48px -28px rgba(22, 27, 74, 0.28), 0 2px 6px -2px rgba(22, 27, 74, 0.06);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-card-2: var(--card-2);
+  --color-solid: var(--solid);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-rim: var(--rim);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-kumkum: var(--kumkum);
+  --color-kumkum-soft: var(--kumkum-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-violet: var(--violet);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display-face);
+  /* Numbers use the body face with tabular figures (no monospace "data label" look). */
+  --font-mono: var(--font-body);
+  --shadow-glass: var(--glass-shadow);
+}
+
+html {
+  background: var(--paper);
+}
+
+/* Coloured light behind the glass: lapis top-left, kumkum-peach right, saffron low. Fixed so panels float over it. */
+body {
+  color: var(--ink);
+  background:
+    radial-gradient(900px 620px at 8% -6%, rgba(51, 64, 196, 0.2), transparent 62%),
+    radial-gradient(760px 560px at 100% 12%, rgba(232, 72, 59, 0.13), transparent 60%),
+    radial-gradient(900px 600px at 70% 108%, rgba(227, 154, 31, 0.14), transparent 60%),
+    radial-gradient(700px 500px at 0% 100%, rgba(15, 154, 133, 0.1), transparent 60%),
+    var(--paper);
+  background-attachment: fixed;
+  font-feature-settings: "ss01", "cv11";
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.font-display {
+  font-family: var(--font-display-face), var(--font-body), system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+
+h1 {
+  font-family: var(--font-display-face), var(--font-body), system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+/* The glass panel. */
+.glass {
+  background: var(--card);
+  border: 1px solid var(--rim);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+.glass-strong {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--rim);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+
+::selection {
+  background: rgba(51, 64, 196, 0.18);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6185' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.8rem center;
+  background-size: 1rem;
+  padding-right: 2.25rem !important;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(232, 72, 59, 0.4);
+  }
+  100% {
+    box-shadow: 0 0 0 18px rgba(232, 72, 59, 0);
+  }
+}
+.mic-live {
+  animation: pulse-ring 1.4s ease-out infinite;
+}
+
+/* One orchestrated moment: the landing lens opens once on load. */
+@keyframes lens-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.lens-open {
+  animation: lens-open 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lens-open,
+  .mic-live {
+    animation: none;
+  }
+}
+
+@media print {
+  :root {
+    --paper: #fff;
+    --card: #fff;
+    --card-2: #f5f5f5;
+    --ink: #111;
+    --muted: #555;
+    --line: #ddd;
+    --brand: #2b36a8;
+    --brand-soft: #eceefb;
+  }
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+  .glass,
+  .glass-strong {
+    backdrop-filter: none;
+    box-shadow: none;
+    border-color: #ddd;
+  }
+}
