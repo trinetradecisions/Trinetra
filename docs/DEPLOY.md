@@ -6,7 +6,7 @@ Markdown files as static pages, so `/` shows "This page doesn't exist" (404).
 ## 1. Point Vercel at `web/` (one time)
 
 Vercel → project **trinetra** → **Settings → Build and Deployment → Root Directory** → enter `web` → **Save**.
-Framework Preset becomes **Next.js** automatically. Leave the build and install commands on their defaults.
+`web/vercel.json` sets the framework to **Next.js** (`"framework": "nextjs"`). This matters: the project was first imported when the root had no app, so Vercel chose **Other**, and changing Root Directory does not change it. With "Other" Vercel only serves `web/public` (icons load, every page is 404). If you edit settings by hand, **Framework Preset** must say Next.js and the Output Directory override must be off.
 
 ## 2. Environment variables
 
