@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseConfigured } from "./env";
 
 /** Supabase on the server, acting as the signed-in student (RLS applies). */
@@ -40,14 +41,15 @@ export interface SessionUser {
 }
 
 /** The signed-in user, verified from the session token, or null. */
-export async function getUser(): Promise<SessionUser | null> {
+// Wrapped in React cache(): the layout and the page both ask for the user, but it is checked once per request.
+export const getUser = cache(async function getUser(): Promise<SessionUser | null> {
   if (!supabaseConfigured()) return null;
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const c = data?.claims;
   if (!c?.sub) return null;
   return { id: c.sub, email: typeof c.email === "string" ? c.email : null };
-}
+});
 
 /** For API routes: the user plus a session client, or a ready-made 401 response. */
 export async function requireUser(): Promise<

@@ -193,6 +193,7 @@ Docs: `docs/ARCHITECTURE.md` (platform architecture), `SPEC.md` (original MVP sp
 
 Newest first. One line per change, written by whoever made it.
 
+- 2026-12-06: **Faster page switching.** Vercel functions moved to Mumbai (`regions: ["bom1"]` in `web/vercel.json`; they ran in Washington `iad1`, ~200 ms per Supabase round trip to India). `(app)/loading.tsx` skeleton is prefetched, so a nav click shows the next page's frame at once. `getUser` wrapped in React `cache()` (layout + page share one check).
 - 2026-12-05: **Your review** (`/review`, nav item, links from the test result and dashboard): honest profile review, strengths, what to work on with remedies, suitable roles with fit and gaps, 4-week plan. New migration `20261205020000_reviews.sql` (owner must run it). `generateJson` gained `hedgeMs` and `deadlineMs` options (a test review took 141 s through the smart fallback chain; now ~8 s).
 - 2026-12-05: Second Vercel 404: the project's Framework Preset was "Other" (set at import, when the root had no app), so only `web/public` was served. Added `web/vercel.json` with `"framework": "nextjs"`.
 

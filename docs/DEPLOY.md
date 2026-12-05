@@ -43,6 +43,7 @@ Vercel → **Deployments** → latest → **⋯ → Redeploy** (or push to `main
 
 ## Notes
 
+- Functions run in **Mumbai (`bom1`)** via `web/vercel.json` `regions`, next to the Supabase project. Without it Vercel used Washington (`iad1`) and every page waited ~200 ms per database round trip.
 - Resume reading uses pdf.js. `next.config.ts` ships its worker and the `@napi-rs/canvas` helper with `/api/resume/parse`
   (`outputFileTracingIncludes`); without them every PDF would fall back to the slower OCR path.
 - The Gemini **free tier** may use inputs to improve Google's models: switch to a paid key before real students use the site.
