@@ -2,7 +2,11 @@
  * Site-wide SEO constants and the JSON-LD helper.
  * Set NEXT_PUBLIC_SITE_URL to the real domain in production: canonical URLs, Open Graph, the sitemap and robots.txt use it.
  */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3107").replace(/\/$/, "");
+export const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  // On Vercel, fall back to the project's production domain (e.g. trinetra-ochre.vercel.app) so canonical and OG URLs are right.
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3107")
+).replace(/\/$/, "");
 export const SITE_NAME = "TRINETRA";
 export const SITE_TAGLINE = "See where you stand for placements";
 export const SITE_DESCRIPTION =

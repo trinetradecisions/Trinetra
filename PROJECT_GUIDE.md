@@ -192,6 +192,8 @@ Docs: `docs/ARCHITECTURE.md` (platform architecture), `SPEC.md` (original MVP sp
 
 Newest first. One line per change, written by whoever made it.
 
+- 2026-12-05: **Vercel deployment ready.** First deploy 404'd because Vercel built the repo root (the app is in `web/`): Root Directory must be `web` (see `docs/DEPLOY.md` for env vars and Supabase redirect URLs). `next.config.ts` now traces the pdf.js worker + `@napi-rs/canvas` into `/api/resume/parse`; `SITE_URL` falls back to `VERCEL_PROJECT_PRODUCTION_URL`.
+
 - 2026-12-05: **Renamed to TRINETRA + light glass redesign** (owner request: "$1000 website, glass UI not in dark"). New tokens/fonts (see Decisions → UI), floating glass sidebar and phone tab bar, rebuilt landing page (headline, readiness lens, three eyes = three stages, sample report moment, streams, FAQ, CTA), restyled sign-in, `/placement-test`, OG image, manifest, favicon; orb recoloured for light. Owner's logo redrawn as black SVG. Project put under git (one repo; the Create Next App scaffold repo in `web/.git` was moved out to a backup) and pushed to `github.com/trinetradecisions/Trinetra`.
 
 - 2026-12-05: Migration 2 applied by the owner; signed-in flow tested live: resume parse (MBA + earlier B.Tech text PDF 3.5 s; scanned BA via OCR 3.9 s), stage 1 (20 unique, SJT included) → stage 2 (8 unique business cases) → readiness, diagnostic, level, dashboard radar. Fixed the dev `Date.now()` prerender error on every signed-in page: `await io()` in `lib/supabase/server.ts` `createClient` (the Supabase client reads the clock). Test rows were deleted afterwards.
