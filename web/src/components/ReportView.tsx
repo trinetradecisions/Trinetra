@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { LANG_LABEL } from "@/lib/code";
 import { LEVEL_LABEL } from "@/lib/db";
 import type { SavedInterview } from "@/lib/types";
 import { Badge, ButtonLink, ScoreRing } from "./ui";
@@ -156,6 +157,21 @@ export default function ReportView({ data, level }: { data: SavedInterview; leve
                       {metrics[i]?.fillerCount ? ` · ${metrics[i].fillerCount} filler words` : ""} · content {s.content}, structure {s.structure}, communication {s.communication}
                     </p>
                   </div>
+                  {t.code && (
+                    <div className="text-sm">
+                      <p className="text-xs font-semibold text-muted">Your code ({LANG_LABEL[t.code.language] ?? t.code.language})</p>
+                      <pre className="mt-1 max-h-72 overflow-auto rounded-lg bg-card-2 p-3 font-mono text-[12px] leading-relaxed">{t.code.source}</pre>
+                      {t.code.run ? (
+                        <p className="mt-1 text-muted">
+                          {t.code.run.ok ? "Ran without errors" : "Ran with an error"}
+                          {t.code.run.output ? `, output: ${t.code.run.output.slice(0, 200)}` : ""}
+                          {!t.code.run.ok && t.code.run.error ? ` (${t.code.run.error.split("\n").filter(Boolean).pop()?.slice(0, 160)})` : ""}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-muted">Not run before submitting.</p>
+                      )}
+                    </div>
+                  )}
                   {t.delivery && (
                     <div className="text-sm">
                       <p className="text-xs font-semibold text-muted">Exactly how it sounded</p>

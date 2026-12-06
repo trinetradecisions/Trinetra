@@ -1,3 +1,5 @@
+import type { CodeSubmission } from "./code";
+
 export type BankKind = "hr" | "technical" | "project";
 
 /** A question from the static bank (used for grounding and the offline fallback). */
@@ -37,7 +39,7 @@ export interface Profile {
   notes: string;
 }
 
-export type QuestionKind = "intro" | "project" | "skill" | "fundamental" | "behavioural" | "revisit";
+export type QuestionKind = "intro" | "project" | "skill" | "fundamental" | "coding" | "behavioural" | "revisit";
 
 export interface PlannedQuestion {
   id: string;
@@ -87,6 +89,8 @@ export interface Turn {
   /** Seconds the student spoke for (first word to last word). */
   durationSec: number;
   answeredBy: "voice" | "text";
+  /** Code handed in with this answer (interview code panel). */
+  code?: CodeSubmission | null;
   delivery?: Delivery | null;
   /** Milliseconds from the student finishing to the interviewer starting to speak. */
   gapMs?: number;

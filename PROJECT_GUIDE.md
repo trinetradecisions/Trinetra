@@ -33,10 +33,10 @@ student gets a report: scores, what they said word for word (fillers, restarts),
 | Feel | Must **not sound or feel like AI**. Warm, human, soft-spoken. Must **remember** (within the interview and across past interviews) and ask **only relevant questions**: nothing out of context, never a technology the student did not mention. |
 | Follow-ups | Before a follow-up, briefly recap what the student said ("Oh okay, so you handled the login part…"), then ask. |
 | Answer length | **Never cap answer length or time.** Let students talk. |
-| Turn taking | **No "I'm done" button.** End of answer is detected from silence. |
+| Turn taking | **No "I'm done" button.** End of answer is detected from silence. If the student was cut off, they just keep talking (or tap **"I wasn't finished"**): the reply is taken back and the answer continues. |
 | Interviewer | Name **Emma** (a foreign name was requested; was "Ravi"). Voice: female, soft. **One voice system-wide: Sarvam `simran_en_therapist`, pace 1.1.** Students cannot pick a voice (the `/voices` picker was removed on request). |
 | Streams | **All graduates**, not only engineers. Stage 2 tracks: software, core engineering, business, finance, people & communication. |
-| Coding | **No coding challenges / code editor / code runner** (owner said remove it; re-confirmed 2026-12-06 when a coding sandbox was proposed: "skip coding for now"). Technical tracks use MCQs only. |
+| Coding | **Code editor in the voice interview** (owner asked 2026-12-06: "add a coding compiler for the interview in case of any coding based questions", reversing the earlier "no coding"). Software track, or skills that name a language, gets one short coding question; the student writes, runs and submits code in the interview, and Emma reviews it. No separate coding test or leaderboard; stages 1-2 stay MCQ. Free runners only (see code map). |
 | Diagnostic timing | **Strict timer** (owner's brief, 2026-12-06): stage 1 = 25 min, stage 2 = 12 min, hard stop enforced by the server; the clock keeps running when the tab is closed; answers autosave and the stage can be resumed; questions not reached count as unanswered. (The voice interview is still never time-capped.) |
 | Questions | **Zero-repeat**: a student is never shown a question they have already seen, until a section's bank is used up. |
 | Admin | Hidden ops console at `ADMIN_CONSOLE_PATH` (default `/ops/console-x9`), admins only (JWT `app_metadata.user_role = 'admin'`). Brand positioning: `docs/BRAND.md`. |
@@ -46,6 +46,7 @@ student gets a report: scores, what they said word for word (fillers, restarts),
 | Vendors | **APIs only for now.** Google (Gemini) wherever possible; Sarvam for the voice. No local/self-hosted models, no training yet (plan parked in `IN_HOUSE_TRAINING_PLAN.md`). |
 | Skips | Skipping (or "I don't know") must leave that **whole topic**: no follow-up, and later planned questions on the same ground are dropped. |
 | Cost | Target ₹0–500/month while building. **No new paid API or plan without the owner's OK.** Sarvam: Pay-As-You-Go with ~100 credits (TTS v4-flash ₹2 per 1,000 chars ≈ ₹3–5 per interview). |
+| Pricing | **Only voice interviews are paid, sold as one-time bundles** (owner, 2026-12-06): Single 1 for ₹49, Starter 3 for ₹99, Placement 5 for ₹149, Season 10 for ₹249. Diagnostic, answers and review stay free. Break-even and unit costs: `founder/PRICING.md` (proposed: the free interview becomes a 5-minute taster). Payments are not built yet. |
 | Privacy | Gemini **free tier is for development only** (Google may use inputs). Switch to a paid/compliant setup before real student data. |
 
 ## 3. Rules for agents
@@ -123,6 +124,8 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 | `app/(app)/interview`, `components/InterviewRoom.tsx` | Loads profile/past/readiness on the server, runs `Interview`, then opens `/reports/[id]`. |
 | `app/(app)/reports`, `app/(app)/reports/[id]` | Interview history and one report. |
 | `app/(app)/review`, `components/ReviewView.tsx`, `lib/review.ts`, `app/api/review` | "Your review": honest profile review (1–5 per area), strengths, what to work on with remedies, roles that suit you (fit 0–100), 4-week plan. `buildReview` asks Gemini (smart tier, 15 s hedge, 50 s deadline) and falls back to `ruleReview`. Saved one row per student in `reviews`; `reviewBasis` fingerprints the inputs so the page can say it is out of date. Works without the table (just not cached). |
+| `lib/code.ts`, `lib/code-runner.ts`, `lib/code-server.ts`, `app/api/code/run`, `components/CodePanel.tsx` | **Interview code editor.** CodeMirror panel (Python, C++, Java, C, JavaScript) opened by `Interview.tsx` for a `coding` question or the "Write code" button. Python runs **in the browser** (Pyodide from jsDelivr, ~10 MB first time, module Web Worker); JavaScript in a Web Worker; both stopped after 8 s. C, C++, Java go to `/api/code/run` → **Wandbox** (free public service, no key; ~60% of single attempts succeed, 5-40 s, so 3 retries in 45 s, then "runner is busy, submit anyway"). 8 runs/min per student. Submitted code (+ last run result) is saved on the turn (`Turn.code`), sent to the follow-up and report prompts, and shown in the report. A dependable runner needs self-hosted Piston/Judge0 (a server: owner's call). |
+| `app/(app)/resume-check`, `components/AtsView.tsx`, `lib/ats-rules.ts`, `lib/ats.ts`, `app/api/ats` | **Resume check (ATS)**: the student picks up to 3 target roles and can paste a job description; checks the saved resume or a PDF uploaded for the check (read in memory, **not stored**). `ats-rules.ts` (no AI, testable): what an ATS can read (scanned, garbled, pages, length), sections and contact, bullets / numbers / action verbs / weak phrases, Indian fresher checks (CGPA, class 10/12 marks, personal details, declaration, generic objective), keyword matching with synonyms and loose phrases. `ats.ts`: one Gemini call (plan tier) for role or JD keywords, bullet rewrites (checked to exist in the resume; no invented numbers), a summary line, **claims to back up** (resume claims that the student's TRINETRA scores and weak topics contradict) and likely interview questions; per-track keyword lists when the AI is down. Score = parse 25% + sections 15% + content 20% + keywords 40% (first target). Nothing is saved. |
 | `components/ui.tsx` | Design system pieces (Button, Card, PageHeader, Field, Badge, ScoreRing, Meter, Notice, Logo, **RadarChart** + `readinessAxes`). |
 | `components/Interview.tsx` | **The live interview loop** (see §7). Start card, full-screen room (orb, captions card, progress, level), text-mode fallback, Skip, End. |
 | `components/Orb.tsx` | Canvas "Jarvis" orb; colour by mode, reacts to audio level. |
@@ -156,19 +159,22 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 1. **Start:** Emma greets ("Hi Priya, I'm Emma… How are you doing?"). Meanwhile `/start` plans the interview and the short reaction clips ("Hmm, okay", "I see", the nudge) load from cache or TTS.
 2. **Small talk:** the student replies; `/warmup` returns a short human reaction plus a real project name from the profile (fixed text around it, so Emma never invents history).
 3. **Loop for each answer:**
-   - **Listening**: no button. Mic-level silence detection ends the turn after 1.5 s of silence (2.2 s if under 4 words, 2.8 s if the last word is "and/so/because/um…"). After 12 s of silence: "Take your time…". 45 s with no speech ends the turn.
+   - **Listening**: no button. Mic level + new recognition words count as speech; the noise floor is the quietest moment of the first 0.4 s (threshold 0.012-0.03). The turn ends after 2.5 s of silence (3.2 s under 6 words, 2 s after 40+ words, 3.8 s if the last word is "and/so/because/um…", 4.5 s if recognition has no words yet). After 15 s of silence: "Take your time…". 45 s with no speech ends the turn.
+   - **Not finished?** Until the reply has been spoken, speech while "thinking" (0.4 s above the threshold) or the "I wasn't finished" button undoes the reply (turn, counters, notes, plan) and keeps listening; the two parts are joined into one answer.
+   - **Voice ready early**: when a reply prepared during a pause comes back, its audio is downloaded too (max 2 per answer), so a matching reply plays at once.
    - **Speculation**: when the student pauses (>0.7 s), `/next` is called early with the words so far. If the final text matches closely, that prepared reply is used.
    - **Reply**: `/next` returns `follow_up` (recap + question), `next` (bridge + next planned question), `repeat` or `clarify`, plus notepad updates and `drop_topic`.
    - **Speaking**: the bridge/recap and the question are sent as **one** TTS request (consistent voice). A filler clip plays only if the reply takes >0.7 s.
    - **Skip / "I don't know"**: answered instantly without the model; remaining planned questions on the same topic/source, or sharing 2+ key words, are dropped.
-   - **Limits**: at most 2 follow-ups per question, 5 per interview.
+   - **Limits**: at most 1 follow-up per question (2 on the coding question), 4 per interview; a follow-up that is mostly an earlier question (60% of its key words) becomes "next". The model sees every question asked so far.
+   - **Continuity**: the bridge picks up one thing the student said, and the next planned question may be reworded to follow on (`next_question`, accepted only if it keeps 40% of the planned question's key words). The planner allows at most 2 questions per project/internship and no two on the same ground.
 4. **End:** after the last question (or "End interview"), wait for the audio analyses (max 12 s), then `/report` builds the report, saves it to `interviews`, updates `readiness` (interview average → level) and the browser opens `/reports/<id>`. Weak areas are revisited next time.
 5. **Difficulty:** the level (1–3) from `readiness` shapes the plan prompt and how hard follow-ups probe (ARCHITECTURE §6).
 
 ## 8. Latency (main open concern)
 
 - Owner reports lag after answering. Breakdown per answer is logged as `[latency] answer N: silence wait …, reply ready +… ms (prepared during pause | asked after answer), voice started +… ms` in the **server log** (via `/api/log`) and the browser console.
-- Known costs: the silence wait (1.5 s by design); free-tier Gemini 1–3.5 s (sometimes up to 7 s; hedging fires a second model after 2 s); Sarvam first audio 0.3–0.5 s.
+- Known costs: the silence wait (2-4.5 s by design since 2026-12-06; the reply and its voice are prepared during it); free-tier Gemini 1–3.5 s (sometimes up to 7 s; hedging fires a second model after 2 s); Sarvam first audio 0.3–0.5 s.
 - Ideas not done yet: paid Gemini tier (faster, steadier; needs owner OK); stream the model output and start TTS on the `say` field; move notepad updates to a background call; shorter silence wait if the answer is clearly complete.
 
 ## 9. Testing checklist
@@ -199,6 +205,12 @@ Docs: `docs/ARCHITECTURE.md` (platform architecture), `SPEC.md` (original MVP sp
 
 ## 11. Change log
 
+- 2026-12-06: **Interview flow fixes from tester feedback** ("long gap between questions", "skipped to the next question while I was still answering", "no continuity", "keeps circling the same topic"). Longer, smarter silence wait and a noise-floor fix (soft voices were read as silence); "I wasn't finished" (button or just keep talking) undoes the reply; reply audio prefetched during pauses; stoppable streamed speech (`AudioEngine.gen`); follow-ups 1 per question / 4 total with a repeat guard and the asked-questions list; bridge + reworded next question follow on from the answer; planner spreads questions. **Vercel Analytics** added (`@vercel/analytics`, `<Analytics />` in the root layout; enable it in the Vercel project, counts after the next deploy).
+
+- 2026-12-06: **Code editor in the interview.** `coding` question kind (one per interview when `canCode`: software track or a language in skills/role; planner + offline bank), CodePanel with run + submit, voice stays open while coding (no silence cut-off), follow-ups probe bugs/edge cases/complexity, report scores the code and shows it. Python/JS run in the browser, C/C++/Java on Wandbox via `/api/code/run`. New deps: `@uiw/react-codemirror`, `@codemirror/lang-*`. No migration (code lives inside `turns` JSON).
+
+- 2026-12-06: **Resume check (ATS)** at `/resume-check` (nav "Resume"): ATS readability, sections, content and Indian fresher checks, keyword match for up to 3 roles or a pasted JD, bullet rewrites, claims to back up (cross-checked with TRINETRA results), likely interview questions, and "what the ATS read". No new table or migration.
+- 2026-12-06: Pricing decided: interviews only, as bundles (₹49 / ₹99 / ₹149 / ₹249). Break-even for this month (₹5,000 marketing + ₹800 domain) is about 90 paying buyers; see `founder/PRICING.md`. Founder-skill panel and load test: `founder/REPORT.md`.
 Newest first. One line per change, written by whoever made it.
 
 - 2026-12-06: **Faster page switching.** Vercel functions moved to Mumbai (`regions: ["bom1"]` in `web/vercel.json`; they ran in Washington `iad1`, ~200 ms per Supabase round trip to India). `(app)/loading.tsx` skeleton is prefetched, so a nav click shows the next page's frame at once. `getUser` wrapped in React `cache()` (layout + page share one check).

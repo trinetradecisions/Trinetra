@@ -38,8 +38,8 @@ in AMCAT, eLitmus or CoCubes style drives. Without these TRINETRA is not conside
 | **Every stream, not only engineers** | Commerce, arts, science and management students get their own track instead of a CS-only test |
 | **Honest review with remedies** | "Your review": what you are good at, what to fix with concrete resources, roles that suit you, a 4-week plan |
 
-> Coding sandbox: parked by the owner (2026-12-06). Until it returns, do not claim coding assessment as a point of difference;
-> technical tracks are MCQ-only.
+> Coding: the voice interview has a code editor (2026-12-06) for one short coding question, which Emma reviews out loud.
+> Claim "explain your code to an interviewer", not a coding test platform; stages 1-2 stay MCQ-only.
 
 ## 3. Keller's CBBE pyramid
 

@@ -12,12 +12,14 @@ export async function POST(req: Request) {
       const x = (r ?? {}) as Record<string, unknown>;
       return { q: String(x.q ?? "").slice(0, 400), a: String(x.a ?? "").slice(0, 1500) };
     });
+  const asked = (Array.isArray(body.asked) ? (body.asked as unknown[]) : []).slice(-14).map((q) => String(q ?? "").slice(0, 300));
   const nq = body.nextQuestion as { q?: unknown; topic?: unknown; source?: unknown } | null;
   const out = await nextTurn({
     profile: readProfile(body.profile),
     notes: readNotes(body.notes),
     turn: readTurn(body.turn),
     recent,
+    asked,
     nextQuestion: nq && typeof nq.q === "string" ? { q: nq.q.slice(0, 400), topic: String(nq.topic ?? "").slice(0, 80), source: String(nq.source ?? "").slice(0, 160) } : null,
     followUpsThisQ: Math.max(0, Number(body.followUpsThisQ) || 0),
     followUpsTotal: Math.max(0, Number(body.followUpsTotal) || 0),

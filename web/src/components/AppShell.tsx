@@ -10,6 +10,7 @@ const NAV: { href: string; label: string; icon: ReactNode }[] = [
   { href: "/profile", label: "Profile", icon: <path d="M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0" /> },
   { href: "/aptitude", label: "Aptitude", icon: <path d="M4 19h16M7 16V9m5 7V5m5 11v-4" /> },
   { href: "/interview", label: "Interview", icon: <path d="M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3" /> },
+  { href: "/resume-check", label: "Resume", icon: <path d="M7 3h7l5 5v13H7zM14 3v5h5M9.5 15.5l2 2 4-4.5" /> },
   { href: "/review", label: "Review", icon: <path d="M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.4 6.7 19.1l1-5.8L3.5 9.2l5.9-.9z" /> },
   { href: "/reports", label: "Reports", icon: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" /> },
 ];
@@ -74,7 +75,7 @@ export default function AppShell({ email, children }: { email: string | null; ch
       <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">{children}</main>
 
       <nav
-        className="no-print glass-strong fixed inset-x-3 bottom-3 z-20 grid grid-cols-6 rounded-[22px] px-1 lg:hidden"
+        className="no-print glass-strong fixed inset-x-3 bottom-3 z-20 grid grid-cols-7 rounded-[22px] px-1 lg:hidden"
         aria-label="Main"
       >
         {NAV.map((n) => (

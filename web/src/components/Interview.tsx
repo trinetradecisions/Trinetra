@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Orb, { type OrbMode } from "./Orb";
 import { Badge, Button, Card, Logo } from "./ui";
@@ -7,7 +8,17 @@ import { LEVEL_LABEL } from "@/lib/db";
 import { AudioEngine, Transcriber, blobToBase64, recognitionSupported } from "@/lib/audio";
 import { INTERVIEWER, LETS_START, greetingFor } from "@/lib/greeting";
 import { DEFAULT_VOICE, voiceId } from "@/lib/voices";
+import type { CodeSubmission } from "@/lib/code";
 import type { Delivery, Notes, PastMemory, PlannedQuestion, Profile, Report, SavedInterview, Turn, TurnMetrics } from "@/lib/types";
+
+// The editor and language packs load only when the code panel is first opened.
+const CodePanel = dynamic(() => import("./CodePanel"), {
+  ssr: false,
+  loading: () => <div className="glass-strong h-72 w-full max-w-3xl animate-pulse rounded-[24px]" />,
+});
+
+/** Programming in the skills or a software track: the student can open the code panel any time. */
+const CODES = /\b(python|java|c\+\+|javascript|typescript|programming|coding|dsa|golang|kotlin)\b/i;
 
 type Phase = "ready" | "loading" | "speaking" | "listening" | "thinking" | "scoring" | "error";
 
@@ -29,6 +40,8 @@ interface Answer {
   skipped: boolean;
   /** How long we waited in silence before deciding the answer was over (ms). */
   silenceMs: number;
+  /** Mic level counted as voice in this room (for spotting the student starting again). */
+  threshold?: number;
 }
 
 interface NextOut {
@@ -37,6 +50,8 @@ interface NextOut {
   question: string | null;
   notes: Notes;
   drop_topic?: boolean;
+  /** The planned next question reworded to follow on from the answer. */
+  next_question?: string | null;
 }
 
 // Short reactions recorded once in the interviewer's voice and reused (free after the first time).
@@ -126,6 +141,9 @@ export default function Interview({
   const [orbSize, setOrbSize] = useState(320);
   const [micBlocked, setMicBlocked] = useState(false);
   const [answered, setAnswered] = useState(0);
+  const [codeOpen, setCodeOpenState] = useState(false);
+  const [codeMounted, setCodeMounted] = useState(false);
+  const [codingAsked, setCodingAsked] = useState(false);
 
   const phaseRef = useRef<Phase>("ready");
   const engine = useRef<AudioEngine | null>(null);
@@ -147,6 +165,20 @@ export default function Interview({
   const skipNow = useRef(false);
   const textModeRef = useRef(false);
   const typedResolve = useRef<((t: string) => void) | null>(null);
+  /** While the code panel is open, silence does not end the answer (the student is typing code). */
+  const codingRef = useRef(false);
+  const codeSubmitNow = useRef(false);
+  const pendingCode = useRef<CodeSubmission | null>(null);
+  /** "I wasn't finished": undo the reply and keep listening (button, or the student simply talking again). */
+  const resumeNow = useRef(false);
+  const wake = useRef<(() => void) | null>(null);
+  const [canResume, setCanResume] = useState(false);
+
+  const setCodeOpen = (open: boolean) => {
+    codingRef.current = open;
+    setCodeOpenState(open);
+    if (open) setCodeMounted(true);
+  };
 
   const setPhase = (p: Phase) => {
     phaseRef.current = p;
@@ -189,7 +221,9 @@ export default function Interview({
       }
       pendingGap.current = null;
     };
-    if (buffer) await e.play(buffer, onStart);
+    const ready = buffer ?? (await (e.cached(text) ?? Promise.resolve(null)));
+    if (stopped.current || resumeNow.current) return;
+    if (ready) await e.play(ready, onStart);
     else await e.speak(text, onStart);
   };
 
@@ -251,6 +285,7 @@ export default function Interview({
       setTyped("");
       setPhase("listening");
       skipNow.current = false;
+      codeSubmitNow.current = false;
       if (textModeRef.current) {
         const started = Date.now();
         typedResolve.current = (t) =>
@@ -263,13 +298,11 @@ export default function Interview({
       if (useRec) tr.start();
       e.startRecording();
       const startAt = Date.now();
-      let floorSum = 0;
-      let floorN = 0;
+      let floorMin = Infinity;
       let threshold = 0.015;
       let hasSpoken = false;
       let firstVoice = 0;
       let lastVoice = 0;
-      let energyHeard = false;
       let nudged = false;
       let ignoreUntil = 0;
       let done = false;
@@ -290,6 +323,7 @@ export default function Interview({
           typed: false,
           skipped,
           silenceMs: hasSpoken ? Date.now() - lastVoice : 0,
+          threshold,
         });
       };
 
@@ -306,23 +340,24 @@ export default function Interview({
       const timer = setInterval(() => {
         if (stopped.current) return void finish(true);
         if (skipNow.current) return void finish(true);
+        if (codeSubmitNow.current) return void finish();
         const now = Date.now();
         const lv = e.micLevel();
         if (now - startAt < 400) {
-          floorSum += lv;
-          floorN++;
-          threshold = Math.max(0.012, (floorSum / floorN) * 2.5);
+          // The quietest moment is the room's noise. An average included the student's own voice when they started at
+          // once, which set the bar so high that softer words counted as silence and answers were cut off.
+          floorMin = Math.min(floorMin, lv);
+          threshold = Math.min(0.03, Math.max(0.012, floorMin * 3));
           return;
         }
         if (now < ignoreUntil) return;
         if (lv > threshold) {
           if (!hasSpoken) firstVoice = now;
           hasSpoken = true;
-          energyHeard = true;
           lastVoice = now;
         }
-        // Recognition reports words up to a second late, so only trust it when the mic level can't hear the voice.
-        if (!energyHeard && tr.lastResultAt > lastVoice) {
+        // New words from recognition also mean they are still talking (it lags, which only makes us wait a bit longer).
+        if (tr.lastResultAt > lastVoice) {
           if (!hasSpoken) firstVoice = now;
           hasSpoken = true;
           lastVoice = tr.lastResultAt;
@@ -330,9 +365,11 @@ export default function Interview({
         if (hasSpoken) {
           const text = tr.text;
           const words = text ? text.split(/\s+/).length : 0;
-          let need = words < 4 ? 2200 : 1500;
-          if (TRAILING.test(text)) need = 2800;
-          if (useRec && !text) need = 4000;
+          // Testers were cut off mid-answer at 1.5 s: people stop to think. The reply is prepared during the pause, so a
+          // longer wait costs little. Longest when the sentence is clearly unfinished.
+          let need = words < 6 ? 3200 : words < 40 ? 2500 : 2000;
+          if (TRAILING.test(text)) need = 3800;
+          if (useRec && !text) need = 4500;
           // Start preparing the reply during the pause. A new guess only when 3+ new words came in (max 6 per answer).
           const specWords = lastSpec ? lastSpec.split(/\s+/).length : 0;
           if (onPause && words >= 2 && now - lastVoice > 700 && (!lastSpec || words - specWords >= 3) && specs < 6) {
@@ -340,9 +377,9 @@ export default function Interview({
             specs++;
             onPause(text);
           }
-          if (now - lastVoice > need) void finish();
-        } else {
-          if (!nudged && now - startAt > 12000) {
+          if (now - lastVoice > need && !codingRef.current) void finish();
+        } else if (!codingRef.current) {
+          if (!nudged && now - startAt > 15000) {
             nudged = true;
             void nudge();
           }
@@ -366,10 +403,15 @@ export default function Interview({
 
   /** Ask planned question `i`. A lead-in (bridge line) is spoken in the same breath, as one recording. */
   const askMain = async (i: number, lead = "") => {
+    if (resumeNow.current) return;
     mainIdx.current = i;
     fuThisQ.current = 0;
     const p = plan.current[i];
     cur.current = { qid: p.id, kind: p.kind, topic: p.topic, question: p.q, source: p.source, key_points: p.key_points, isFollowUp: false };
+    if (p.kind === "coding") {
+      setCodingAsked(true);
+      setCodeOpen(true);
+    }
     setProgress({ i: i + 1, n: plan.current.length });
     const buf = lead ? null : await (prefetched.current.get(i) ?? Promise.resolve(null));
     const nxt = plan.current[i + 1];
@@ -424,6 +466,7 @@ export default function Interview({
       notes: notes.current,
       turn,
       recent: turns.current.slice(-3).map((t) => ({ q: t.question, a: t.answer })),
+      asked: turns.current.map((t) => t.question).slice(-14),
       nextQuestion: nextPlanned ? { q: nextPlanned.q, topic: nextPlanned.topic, source: nextPlanned.source } : null,
       followUpsThisQ: fuThisQ.current,
       followUpsTotal: fuTotal.current,
@@ -459,27 +502,110 @@ export default function Interview({
     return nxt !== before;
   };
 
+  /** What the interviewer will say for a reply (so its voice can be made in advance). Must match what the loop says. */
+  const spokenLine = (r: NextOut): string | null => {
+    if (r.action !== "next") return r.question ? (r.say ? `${r.say} ${r.question}` : r.question) : null;
+    if (r.drop_topic) return null;
+    const nq = r.next_question ?? plan.current[mainIdx.current + 1]?.q;
+    return nq && r.say ? `${r.say} ${nq}` : null;
+  };
+
+  /** After an answer seems over: if the student starts talking again before the reply plays, keep listening. */
+  const watchForMore = (threshold: number) => {
+    let n = 0;
+    let woke!: () => void;
+    const promise = new Promise<null>((res) => (woke = () => res(null)));
+    wake.current = () => {
+      resumeNow.current = true;
+      woke();
+    };
+    const t = setInterval(() => {
+      if (phaseRef.current !== "thinking" || !engine.current) return void (n = 0);
+      n = engine.current.micLevel() > threshold * 1.3 ? n + 1 : 0;
+      if (n >= 4) wake.current?.();
+    }, 100);
+    return { promise, stop: () => clearInterval(t) };
+  };
+
   const loop = async () => {
+    // What the student said before "I wasn't finished": the next listen continues it.
+    const held: { carry: { text: string; durationSec: number } | null } = { carry: null };
     while (!stopped.current) {
       const q = cur.current!;
+      const carry = held.carry;
+      const before = carry ? `${carry.text} ` : "";
       let spec: { text: string; p: Promise<NextOut> } | null = null;
-      const ans = await listen((text) => {
+      let voiced = 0;
+      const heard = await listen((t) => {
+        const text = before + t;
         const p = askNext(makeTurn(q, text), false);
         p.catch(() => {});
         spec = { text, p };
+        // Also make the voice for that reply now, so it can play the moment the answer ends (at most 2 per answer).
+        p.then((r) => {
+          const e = engine.current;
+          const latest = spec as { p: Promise<NextOut> } | null;
+          if (!e || latest?.p !== p || phaseRef.current !== "listening" || voiced >= 2) return;
+          const line = spokenLine(r);
+          if (!line) return;
+          voiced++;
+          void e.load(line);
+        }).catch(() => {});
       });
       if (stopped.current) return;
+      const ans: Answer = carry
+        ? { ...heard, text: heard.skipped ? "" : `${carry.text} ${heard.text}`.trim(), durationSec: carry.durationSec + heard.durationSec }
+        : heard;
+      held.carry = null;
       const endAt = Date.now();
       setPhase("thinking");
 
-      const deliveryP = analyze(ans.blob, q.question);
-      let text = ans.text;
-      if (!text && ans.blob && !recognitionSupported()) text = (await deliveryP)?.verbatim ?? "";
+      // Everything below can be undone if the student was not finished.
+      const snap = { cur: q, mainIdx: mainIdx.current, fu: fuThisQ.current, fuTotal: fuTotal.current, turns: turns.current.length, notes: notes.current, plan: plan.current };
+      resumeNow.current = false;
+      const resumable = !ans.typed && !ans.skipped;
+      setCanResume(resumable);
+      const watch = resumable ? watchForMore(ans.threshold ?? 0.015) : { promise: new Promise<null>(() => {}), stop: () => {} };
+      const settle = () => {
+        watch.stop();
+        wake.current = null;
+        setCanResume(false);
+      };
 
-      const turn = makeTurn(q, text, ans);
+      const deliveryP = analyze(heard.blob, q.question);
+      let text = ans.text;
+      if (!text && heard.blob && !recognitionSupported()) text = (await deliveryP)?.verbatim ?? "";
+      const code = ans.skipped ? null : pendingCode.current;
+      pendingCode.current = null;
+      if (code && !text.trim()) text = "(I answered with code.)";
+
+      const undo = () => {
+        settle();
+        resumeNow.current = false;
+        engine.current?.stopSpeaking();
+        cur.current = snap.cur;
+        mainIdx.current = snap.mainIdx;
+        fuThisQ.current = snap.fu;
+        fuTotal.current = snap.fuTotal;
+        turns.current.length = snap.turns;
+        setAnswered(snap.turns);
+        notes.current = snap.notes;
+        plan.current = snap.plan;
+        setProgress({ i: snap.mainIdx + 1, n: snap.plan.length });
+        pendingCode.current = code;
+        pendingGap.current = null;
+        held.carry = { text: ans.text, durationSec: ans.durationSec };
+        setCaption("Go on, I'm listening.");
+      };
+      const sayOr = async (line: string) => {
+        if (!resumeNow.current) await say(line);
+        return resumeNow.current;
+      };
+
+      const turn: Turn = { ...makeTurn(q, text, ans), code };
       const guess = spec as { text: string; p: Promise<NextOut> } | null;
       // Use the reply prepared during the last pause if the answer did not really change after it.
-      const specHit = !!guess && !ans.skipped && sameText(guess.text, text);
+      const specHit = !!guess && !ans.skipped && !code && sameText(guess.text, text);
       const replyP: Promise<NextOut> = (specHit ? guess!.p : askNext(turn, ans.skipped)).catch(() => ({
         action: "next" as const,
         say: "Okay.",
@@ -487,21 +613,33 @@ export default function Interview({
         notes: notes.current,
       }));
       // Only fill the silence with a short "Hmm, okay." if the reply is slow (each extra clip is a separate recording).
-      const quick = await Promise.race([replyP.then(() => true), new Promise<false>((res) => setTimeout(() => res(false), 700))]);
+      const quick = await Promise.race([replyP.then(() => true), watch.promise.then(() => true), new Promise<false>((res) => setTimeout(() => res(false), 700))]);
+      if (resumeNow.current) {
+        undo();
+        continue;
+      }
       const ackText = ACK_CLIPS[Math.floor(Math.random() * ACK_CLIPS.length)];
       const hasAck = !quick && clips.current.has(ackText) && !ans.typed && !ans.skipped;
       if (hasAck) setPhase("speaking");
       const ackDone = hasAck ? playClip(ackText).then(() => phaseRef.current === "speaking" && setPhase("thinking")) : Promise.resolve();
-      const r = await replyP;
+      const r = await Promise.race([replyP, watch.promise]);
       const replyMs = Date.now() - endAt;
       if (stopped.current) return;
+      if (!r || resumeNow.current) {
+        undo();
+        continue;
+      }
       notes.current = r.notes ?? notes.current;
       let sayLine = r.say && !(hasAck && ACK_LIKE.test(r.say.trim())) ? r.say : "";
 
       if ((r.action === "repeat" || r.action === "clarify") && r.question) {
         await ackDone;
         cur.current = { ...q, question: r.question };
-        await say(sayLine ? `${sayLine} ${r.question}` : r.question);
+        if (await sayOr(sayLine ? `${sayLine} ${r.question}` : r.question)) {
+          undo();
+          continue;
+        }
+        settle();
         continue;
       }
 
@@ -510,7 +648,8 @@ export default function Interview({
       pendingGap.current = { endAt, idx, silenceMs: ans.silenceMs, replyMs, specHit, ack: hasAck };
       analyses.current.push(
         deliveryP.then((d) => {
-          if (d) turns.current[idx] = { ...turns.current[idx], delivery: d };
+          // Skip if this turn was taken back ("I wasn't finished") and the slot now holds the longer answer.
+          if (d && turns.current[idx]?.qid === turn.qid && turns.current[idx].answer === turn.answer) turns.current[idx] = { ...turns.current[idx], delivery: d };
         }),
       );
 
@@ -520,7 +659,11 @@ export default function Interview({
         await ackDone;
         cur.current = { ...q, question: r.question, isFollowUp: true, qid: `${q.qid}-f${fuThisQ.current}` };
         // Recap and question in one breath: one recording, so the voice stays the same.
-        await say(sayLine ? `${sayLine} ${r.question}` : r.question);
+        if (await sayOr(sayLine ? `${sayLine} ${r.question}` : r.question)) {
+          undo();
+          continue;
+        }
+        settle();
         continue;
       }
 
@@ -530,11 +673,22 @@ export default function Interview({
       await ackDone;
       if (ni >= plan.current.length) {
         const first = profile.name.split(/\s+/)[0];
-        await say(`${sayLine && !ACK_LIKE.test(sayLine) ? sayLine + " " : ""}That's all from my side${first ? `, ${first}` : ""}. Thank you, and all the best.`);
+        if (await sayOr(`${sayLine && !ACK_LIKE.test(sayLine) ? sayLine + " " : ""}That's all from my side${first ? `, ${first}` : ""}. Thank you, and all the best.`)) {
+          undo();
+          continue;
+        }
+        settle();
         await finishInterview();
         return;
       }
+      // The next planned question, reworded to follow on from what they just said (same topic and intent).
+      if (r.next_question && !r.drop_topic) plan.current = plan.current.map((p, i) => (i === ni ? { ...p, q: r.next_question! } : p));
       await askMain(ni, sayLine);
+      if (resumeNow.current) {
+        undo();
+        continue;
+      }
+      settle();
     }
   };
 
@@ -595,6 +749,17 @@ export default function Interview({
     if (phaseRef.current === "listening") skipNow.current = false;
   };
 
+  /** Hand the code in as (part of) the current answer: ends the answer the way a pause would. */
+  const submitCode = (c: CodeSubmission) => {
+    if (phaseRef.current !== "listening") return;
+    pendingCode.current = c;
+    if (textModeRef.current && typedResolve.current) {
+      const f = typedResolve.current;
+      typedResolve.current = null;
+      f(typed.trim() || "(I answered with code.)");
+    } else codeSubmitNow.current = true;
+  };
+  const codeAvailable = codingAsked || profile.track === "software" || CODES.test(`${profile.skills} ${profile.targetRole}`);
 
   const orbMode: OrbMode =
     phase === "speaking" ? "speaking" : phase === "listening" ? "listening" : phase === "ready" || phase === "error" ? "idle" : "thinking";
@@ -602,7 +767,9 @@ export default function Interview({
     phase === "speaking"
       ? `${INTERVIEWER} is speaking`
       : phase === "listening"
-        ? textMode
+        ? codeOpen
+          ? "Write your code (talk it through if you like), then press Submit code"
+          : textMode
           ? "Your turn: type your answer"
           : "Listening… just talk, I'll know when you're done"
         : phase === "thinking"
@@ -708,7 +875,7 @@ export default function Interview({
       </header>
 
       <section className="relative z-10 flex flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-6">
-        <Orb mode={orbMode} level={level0} size={orbSize} />
+        <Orb mode={orbMode} level={level0} size={codeOpen ? Math.min(140, orbSize) : orbSize} />
         <p className={`mt-1 flex h-6 items-center gap-2 text-sm ${statusTone}`} aria-live="polite">
           {status && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />}
           {status}
@@ -760,10 +927,27 @@ export default function Interview({
             <Button className="self-end bg-ok">Send</Button>
           </form>
         )}
+
+        {codeMounted && phase !== "scoring" && phase !== "error" && (
+          <div className={codeOpen ? "mt-4 flex w-full justify-center" : "hidden"}>
+            <CodePanel canSubmit={phase === "listening"} onSubmit={submitCode} onClose={() => setCodeOpen(false)} />
+          </div>
+        )}
       </section>
 
       {phase !== "scoring" && phase !== "error" && (
         <footer className="relative z-10 flex justify-center gap-3 px-5 pb-6">
+          {canResume && (phase === "thinking" || phase === "speaking") && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                wake.current?.();
+                engine.current?.stopSpeaking();
+              }}
+            >
+              I wasn&apos;t finished
+            </Button>
+          )}
           <Button
             variant="secondary"
             disabled={phase !== "listening"}
@@ -780,6 +964,11 @@ export default function Interview({
           {!micBlocked && (
             <Button variant="ghost" disabled={phase === "listening"} onClick={toggleTextMode}>
               {textMode ? "Use voice" : "Type instead"}
+            </Button>
+          )}
+          {codeAvailable && (
+            <Button variant="ghost" onClick={() => setCodeOpen(!codeOpen)} aria-expanded={codeOpen}>
+              {codeOpen ? "Hide editor" : "Write code"}
             </Button>
           )}
         </footer>

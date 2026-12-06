@@ -1,10 +1,11 @@
+import { readCodeSubmission } from "./code";
 import { TRACKS, type Track } from "./db";
 import type { Delivery, Notes, PastMemory, Profile, QuestionKind, Turn } from "./types";
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 const strList = (v: unknown, n: number, max: number) =>
   Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, n).map((x: string) => x.slice(0, max)) : [];
-const KINDS: QuestionKind[] = ["intro", "project", "skill", "fundamental", "behavioural", "revisit"];
+const KINDS: QuestionKind[] = ["intro", "project", "skill", "fundamental", "coding", "behavioural", "revisit"];
 
 export function readProfile(raw: unknown): Profile {
   const r = (raw ?? {}) as Record<string, unknown>;
@@ -81,6 +82,7 @@ export function readTurn(raw: unknown): Turn {
     answer: str(r.answer, 6000),
     durationSec: Math.max(0, Math.min(1800, Number(r.durationSec) || 0)),
     answeredBy: r.answeredBy === "text" ? "text" : "voice",
+    code: readCodeSubmission(r.code),
     delivery: readDelivery(r.delivery),
     gapMs: Number.isFinite(Number(r.gapMs)) ? Math.round(Number(r.gapMs)) : undefined,
   };

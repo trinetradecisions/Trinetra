@@ -16,12 +16,28 @@ import type {
 } from "./types";
 
 const BANK = questionsData as BankQuestion[];
+import { codeForPrompt } from "./code";
 import { INTERVIEWER } from "./greeting";
 import type { Track } from "./db";
 const CS_BRANCHES = /^(cse|it|cs|computer|ai|aiml|ds|data|information)/i;
-export const MAX_FOLLOW_UPS_PER_Q = 2;
-export const MAX_FOLLOW_UPS_TOTAL = 5;
-const KINDS: QuestionKind[] = ["intro", "project", "skill", "fundamental", "behavioural", "revisit"];
+// Testers felt the interviewer "beat around the bush" on one topic: one follow-up per question (two on the coding
+// question, where walking through the code needs it), four in the whole interview.
+export const MAX_FOLLOW_UPS_PER_Q = 1;
+export const MAX_FOLLOW_UPS_CODING = 2;
+export const MAX_FOLLOW_UPS_TOTAL = 4;
+const KINDS: QuestionKind[] = ["intro", "project", "skill", "fundamental", "coding", "behavioural", "revisit"];
+
+/** Coding questions only for students who code: the software track, or a programming language in their skills. */
+export const canCode = (p: Profile) =>
+  p.track === "software" || /\b(python|java|c\+\+|c programming|javascript|typescript|programming|coding|dsa|data structures|competitive programming|golang|kotlin)\b/i.test(`${p.skills} ${p.targetRole}`);
+
+/** Offline / top-up coding questions: short, fresher-level, any language. */
+const CODING_BANK: { q: string; key_points: string[] }[] = [
+  { q: "Could you write a small function that checks whether a string is a palindrome? You can use the code editor.", key_points: ["two-pointer or reverse-and-compare logic", "handles empty string and single character", "O(n) time", "explains the approach clearly"] },
+  { q: "Could you write code to find the second largest number in a list of numbers? Please use the code editor.", key_points: ["single pass or sort with care for duplicates", "handles fewer than two distinct numbers", "O(n) time for the single pass", "explains edge cases"] },
+  { q: "Could you write a function that counts how many times each character appears in a string? Use the code editor.", key_points: ["uses a hash map or array of counts", "handles spaces and case if asked", "O(n) time", "clear output format"] },
+  { q: "Could you write code to reverse the order of words in a sentence? You can use the code editor for this.", key_points: ["split, reverse, join or manual two-pointer", "handles extra spaces", "O(n) time", "explains the steps"] },
+];
 
 const INDIAN_ENGLISH_RULES = `Language rules:
 - The candidate speaks Indian English. Judge clarity and content, never accent.
@@ -129,6 +145,10 @@ export function offlinePlan(p: Profile): PlannedQuestion[] {
     });
     k++;
   }
+  if (canCode(p)) {
+    const c = shuffle(CODING_BANK)[0];
+    plan.push({ id: "code0", kind: "coding", topic: "Coding", q: c.q, source: p.skills ? "Programming skills you listed" : "Software track", key_points: c.key_points });
+  }
   const behav = shuffle(BANK.filter((q) => q.kind === "hr" && ["Teamwork", "Failure", "Pressure", "Learning"].includes(q.topic)))[0];
   if (behav)
     plan.push({ id: behav.id, kind: "behavioural", topic: behav.topic, q: behav.q, source: "Behavioural check", key_points: behav.key_points });
@@ -181,14 +201,16 @@ Plan a 15-minute campus interview for this student, built ONLY from their profil
 ${tuningText(tune)}
 Write 8 questions in this order:
 1. kind "intro": a natural "tell me about yourself" opener.
-2-4. kind "project": a deep dive into their main project(s) or internship: why this idea or stack, their own exact part, one hard problem they solved, what they would improve. Refer to the project by name.
+2-4. kind "project": their project(s) or internship. At most 2 questions on any one project or internship: if they have more than one, spread these across them: why this idea or stack, their own exact part, one hard problem they solved, what they would improve. Refer to the project by name.
 5-6. kind "skill" or "fundamental": concepts behind skills they listed (or core subjects of their branch if few skills). Prefer the question bank given; adjust wording to sound spoken. Match the DIFFICULTY above. For non-technical tracks (business, finance, people) ask about concepts and judgement in their field instead (e.g. a simple case, a number they should know, how they would handle a situation). If a test score is low, quietly add a question on that area, but NEVER mention their scores, CGPA or that they did badly.
 7. kind "behavioural": a situational question rooted in something from their profile (team project, internship, hackathon, a gap).
-8. ${past?.weakAreas.length ? `kind "revisit": revisit one weak area from their last interview (${past.weakAreas.slice(0, 4).join("; ")}) with a NEW question.` : `kind "behavioural" or "skill": one more question grounded in the profile.`}
+${canCode(p) ? `CODING: make question 6 kind "coding" instead: ONE short coding problem a fresher can solve in 10-20 lines in about 5 minutes, in any language, matched to the DIFFICULTY and to their skills (e.g. check a palindrome, second largest number, count character frequency, reverse words, remove duplicates, a simple loop over a list). Say it like a person and mention the editor: "Could you write a small function that ...? You can use the code editor." topic "Coding", source e.g. "Skill: Python" or "Software track". key_points: correct logic, edge cases, time complexity, explains the approach.
+` : ""}8. ${past?.weakAreas.length ? `kind "revisit": revisit one weak area from their last interview (${past.weakAreas.slice(0, 4).join("; ")}) with a NEW question.` : `kind "behavioural" or "skill": one more question grounded in the profile.`}
 Rules:
 - Every question must have "source": the exact profile detail it comes from (e.g. "Project: Library management app", "Skill: SQL", "Core subject: DBMS for CSE", "Subject: GST basics for B.Com", "Internship: audit at a CA firm", "Weak last time: joins"). Never ask about anything not in the profile, their branch's core subjects, or past weak areas.
 - Never ask about technologies they did not mention.
 - One short spoken sentence per question (max 25 words). No multi-part questions.
+- Every question must open NEW ground: never two questions about the same feature, problem, decision or concept, even worded differently.
 - "key_points": 3-5 points a strong fresher answer would cover (for scoring; never spoken).
 - Do not repeat any of these earlier questions: ${(past?.askedQuestions ?? []).slice(0, 25).join(" | ") || "none"}.
 Return JSON {"questions":[{"kind":string,"topic":string,"q":string,"source":string,"key_points":string[]}]}.`,
@@ -229,6 +251,8 @@ export interface NextInput {
   notes: Notes;
   turn: Turn;
   recent: { q: string; a: string }[];
+  /** Every question asked so far in this interview (so nothing is asked twice). */
+  asked?: string[];
   nextQuestion: { q: string; topic: string; source?: string } | null;
   followUpsThisQ: number;
   followUpsTotal: number;
@@ -245,6 +269,8 @@ export interface NextOutput {
   notes: Notes;
   /** Leave this topic completely: the student skipped it or could not answer. */
   drop_topic: boolean;
+  /** For "next": the planned next question reworded to follow on from this answer (same topic and intent), or null. */
+  next_question?: string | null;
 }
 
 const PRAISE = /\b(great|excellent|awesome|impressive|amazing|fantastic|wonderful|good answer|well done|nice answer|perfect|brilliant)\b/i;
@@ -265,7 +291,7 @@ function offlineNext(input: NextInput): NextOutput {
   const a = turn.answer.trim();
   const notes = mergeNotes(input.notes, { covered: [turn.topic] });
   if (REPEAT.test(a) && a.split(/\s+/).length < 15) return { action: "repeat", say: "Sure.", question: turn.question, notes, drop_topic: false };
-  const canFollow = followUpsThisQ < MAX_FOLLOW_UPS_PER_Q && followUpsTotal < MAX_FOLLOW_UPS_TOTAL;
+  const canFollow = followUpsThisQ < (turn.kind === "coding" ? MAX_FOLLOW_UPS_CODING : MAX_FOLLOW_UPS_PER_Q) && followUpsTotal < MAX_FOLLOW_UPS_TOTAL;
   if (input.skipped || isGiveUp(a)) return skipOut(input, notes);
   if (canFollow && !turn.isFollowUp && turn.kind === "project" && !/\b(react|node|python|java|flask|django|sql|mongo|firebase|api|android|spring|html|ml|model)\b/i.test(a))
     return { action: "follow_up", say: "Okay.", question: "Which technologies did you use, and what exactly was your own part?", notes, drop_topic: false };
@@ -294,45 +320,57 @@ export async function nextTurn(input: NextInput): Promise<NextOutput> {
   // Pressed "Skip" or clearly gave up: no need to ask the model (faster, and never a follow-up on it).
   if (input.skipped || isGiveUp(turn.answer)) return skipOut(input, notes);
   const first = profile.name.split(/\s+/)[0] || "";
-  const mustMoveOn = followUpsThisQ >= MAX_FOLLOW_UPS_PER_Q || followUpsTotal >= MAX_FOLLOW_UPS_TOTAL;
+  const perQ = turn.kind === "coding" ? MAX_FOLLOW_UPS_CODING : MAX_FOLLOW_UPS_PER_Q;
+  const mustMoveOn = followUpsThisQ >= perQ || followUpsTotal >= MAX_FOLLOW_UPS_TOTAL;
+  const asked = (input.asked ?? []).filter(Boolean);
   try {
-    const out = await generateJson<{ action?: string; say?: string; question?: string | null; notes?: Partial<Notes>; drop_topic?: boolean }>(
+    const out = await generateJson<{ action?: string; say?: string; question?: string | null; next_question?: string | null; notes?: Partial<Notes>; drop_topic?: boolean }>(
       `${persona(profile)}
 You are in the middle of a live spoken interview. The candidate just answered. Decide what you say next.
 Actions:
 - "repeat": they asked you to repeat the question or did not hear it. "question" = the same question, said a little more simply.
 - "clarify": they asked what you mean or asked about a term. "say" = a one-line clarification, "question" = the question rephrased simply.
-- "follow_up": ask ONE follow-up when the answer was vague, missed something important, made a claim worth probing (a technology, a number, "I led the team"), or was wrong (then probe gently, e.g. "You said TCP is connectionless... are you sure?"). Never on a complete, clear answer.${input.level === 3 ? " At this Stretch level, a good follow-up probes a trade-off, an edge case or the reason behind a choice." : input.level === 1 ? " At this Foundation level, keep follow-ups simple: ask for an example or what one part does." : ""}${mustMoveOn ? " NOT ALLOWED NOW: follow-up limit reached." : ""}
+- "follow_up": ask ONE follow-up when the answer was vague, missed something important, made a claim worth probing (a technology, a number, "I led the team"), or was wrong (then probe gently, e.g. "You said TCP is connectionless... are you sure?"). Never on a complete, clear answer. Never on ground already asked about (see "Already asked"), even reworded: if the only follow-up you can think of circles back to the same point, choose "next".${input.level === 3 ? " At this Stretch level, a good follow-up probes a trade-off, an edge case or the reason behind a choice." : input.level === 1 ? " At this Foundation level, keep follow-ups simple: ask for an example or what one part does." : ""}${mustMoveOn ? " NOT ALLOWED NOW: follow-up limit reached." : ""}
 - "next": move on. Use this if they said they don't know, want to skip, or the answer was complete.
 "drop_topic": true if they could not answer or clearly did not want to talk about this topic (then you must NOT come back to it), else false.
 "say" (spoken first, before the question):
 - For follow_up: usually a short, human recap of what THEY said, under 14 words, in their own key words ("Oh okay, so you handled the login and search part yourself."). Sometimes just a reaction ("I see.", "Hmm, interesting."). Only facts they actually said.
-- For next: a short, natural bridge under 14 words that reacts to what they said and leads to the next topic, naming it from their profile (${nextQuestion ? `next topic: ${nextQuestion.topic}; it comes from: ${nextQuestion.source || nextQuestion.topic}` : "this was the last question; say a warm closing line instead"}). Example: "Okay, makes sense. Let's talk about your internship now." Never say the next question itself.${first ? ` You may use their name "${first}" once in a while, not every time.` : ""}
+- For next: a short, natural bridge under 14 words that picks up ONE specific thing they just said (their words) and leads to the next topic, naming it from their profile (${nextQuestion ? `next topic: ${nextQuestion.topic}; it comes from: ${nextQuestion.source || nextQuestion.topic}` : "this was the last question; say a warm closing line instead"}). Example: "Okay, makes sense. Let's talk about your internship now." Never say the next question itself.${first ? ` You may use their name "${first}" once in a while, not every time.` : ""}
 - No praise words. No judgement of the answer. No teaching.
+"next_question" (only for "next", else null): ${nextQuestion ? `the planned next question (below), reworded so it follows on naturally from this answer, like a person would ("Since you used Firebase there, ..."). Keep its topic and what it asks exactly; one sentence, max 25 words. null if there is no natural link.` : "null."}
 "question": the follow-up / repeated / clarified question: one spoken sentence, max 25 words, built ONLY on what they just said (their own words) or their profile. Never bring in a technology or concept they did not mention. Never ask about a topic marked (skipped) in the notepad. null for "next".
 "notes": NEW items only for your private notepad: "claims" (specific things they claimed to have done or know), "weak" (concepts they got wrong or could not explain), "covered" (topics now covered), "revisit" (worth coming back to).
 ${INDIAN_ENGLISH_RULES}
-Return JSON {"action":string,"say":string,"question":string|null,"drop_topic":boolean,"notes":{"claims":[],"weak":[],"covered":[],"revisit":[]}}.`,
+Return JSON {"action":string,"say":string,"question":string|null,"next_question":string|null,"drop_topic":boolean,"notes":{"claims":[],"weak":[],"covered":[],"revisit":[]}}.`,
       `Candidate (short): ${profileText(profile, false)}
 Your notepad so far: claims=${JSON.stringify(notes.claims.slice(-8))} weak=${JSON.stringify(notes.weak.slice(-6))} covered=${JSON.stringify(notes.covered.slice(-10))}
 Recent conversation:
 ${recent.slice(-3).map((r) => `Q: ${r.q}\nA: ${r.a.slice(0, 600)}`).join("\n") || "(start)"}
-Current question${turn.isFollowUp ? " (this was a follow-up)" : ""}: ${turn.question}
+Already asked (never again): ${asked.slice(0, -1).map((q) => `"${q.slice(0, 160)}"`).join(" | ") || "none"}
+${nextQuestion ? `Planned next question: ${nextQuestion.q}
+` : ""}Current question${turn.isFollowUp ? " (this was a follow-up)" : ""}: ${turn.question}
 A strong answer covers: ${turn.key_points.join("; ") || "n/a"}
-Candidate's answer: ${turn.answer || "(silence / no answer)"}
+Candidate's answer: ${turn.answer || "(silence / no answer)"}${codeForPrompt(turn.code)}${turn.code ? `
+They handed in code. Read it carefully against the question: logic, edge cases (empty input, one element, duplicates, negatives), and whether the run output looks right. If there is a bug or a missed case, follow up gently on THAT ("What happens if the list is empty?", "Can you walk me through it for 1 2 2?"). If it is correct and they did not explain it, ask them to walk you through it, or ask the time complexity once. Never write or fix the code for them.` : ""}
 Follow-ups used on this question: ${followUpsThisQ}, in total: ${followUpsTotal}.`,
       { tier: "fast", temperature: 0.6 },
     );
     let action = (["follow_up", "next", "repeat", "clarify"] as const).find((a) => a === out.action) ?? "next";
     let question = typeof out.question === "string" && out.question.trim().length > 5 ? out.question.trim().slice(0, 300) : null;
     if (action === "follow_up" && mustMoveOn) action = "next";
+    // Circling back: a follow-up that is mostly an earlier question again.
+    if (action === "follow_up" && question && asked.slice(0, -1).some((q) => overlap(question!, q) >= 0.6)) action = "next";
     if (action !== "next" && !question) action = "next";
     if (action === "next") question = null;
     let say = (typeof out.say === "string" ? out.say.trim() : "").slice(0, 200);
     if (!say || PRAISE.test(say)) say = pick(ACKS);
     if (question && PRAISE.test(question)) question = question.replace(PRAISE, "").trim();
     const drop = action === "next" && out.drop_topic === true;
-    return { action, say, question, notes: mergeNotes(notes, out.notes), drop_topic: drop };
+    let next_question: string | null = null;
+    const nq = typeof out.next_question === "string" ? out.next_question.trim() : "";
+    // Accept the reworded question only if it is still clearly the planned one.
+    if (action === "next" && !drop && nextQuestion && nq.length > 10 && nq.length <= 300 && !PRAISE.test(nq) && overlap(nextQuestion.q, nq) >= 0.4) next_question = nq;
+    return { action, say, question, notes: mergeNotes(notes, out.notes), drop_topic: drop, next_question };
   } catch (e) {
     console.warn("nextTurn failed, using the offline rule:", (e as Error).message);
     return offlineNext(input);
@@ -428,6 +466,7 @@ Scale for content, structure, communication (integers 0-10): 0-2 no answer/wrong
 content = correctness and coverage. structure = gets to the point, logical order, an example or STAR for behavioural questions. communication = clarity and steadiness of speech: use the delivery data (fillers, restarts, long pauses, unclear words) and pace (110-160 words per minute is comfortable).
 ${INDIAN_ENGLISH_RULES}
 Write feedback in simple Indian English: short sentences, everyday words, friendly but honest.
+For a "coding" answer (or any answer with code): content = correctness of the code (logic, edge cases, efficiency) plus how well they explained it; if they gave no code, score content on the approach they described. Its model_answer explains a correct approach in words (and its time complexity), not a full program.
 For each answer: "good" (one sentence), "missing" (one or two sentences, the most important fix), "model_answer" (how a strong fresher would say it aloud, first person, 50-90 words; never invent facts about the candidate, use placeholders like [your project name]).
 Then "summary" (2 sentences), "delivery_summary" (2 sentences on fumbling, pauses, pace and clarity across the interview, with the numbers), "top_fixes" (exactly 3 short, specific actions), "weak_areas" (2-5 short topic labels to revisit next time, e.g. "SQL joins", "explaining own project role").
 Return JSON {"turns":[{"index":number,"content":number,"structure":number,"communication":number,"good":string,"missing":string,"model_answer":string}],"summary":string,"delivery_summary":string,"top_fixes":string[],"weak_areas":string[]}. "index" is the answer number given.`,
@@ -437,7 +476,7 @@ Return JSON {"turns":[{"index":number,"content":number,"structure":number,"commu
             return `Answer ${i}${t.isFollowUp ? " (follow-up)" : ""} [${t.kind}/${t.topic}]
 Question: ${t.question}
 A good answer covers: ${t.key_points.join("; ") || "n/a"}
-Candidate said: ${t.answer || "(no answer)"}
+Candidate said: ${t.answer || "(no answer)"}${codeForPrompt(t.code)}
 Metrics: ${metrics[i]?.words ?? 0} words, ${metrics[i]?.wpm ?? "n/a"} wpm${d ? `, ${d.fillers} fillers, ${d.restarts} restarts, ${d.long_pauses} long pauses, unclear: ${d.unclear_words.join(", ") || "none"}; delivery note: ${d.note}` : ""}`;
           })
           .join("\n\n")}`,
@@ -497,6 +536,14 @@ function finalise(llm: LlmReport, turns: Turn[], provider: string): Report {
 const STOP = new Set(
   "a an the and or of to in on for with by is are be as at from that this it its your you how what why when which into than then not no do does".split(" "),
 );
+
+/** Share of a's key words that also appear in b (0-1). */
+function overlap(a: string, b: string): number {
+  const ka = new Set(keywords(a));
+  if (!ka.size) return 0;
+  const kb = new Set(keywords(b));
+  return [...ka].filter((w) => kb.has(w)).length / ka.size;
+}
 
 function keywords(point: string): string[] {
   return point

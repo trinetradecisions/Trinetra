@@ -117,6 +117,11 @@ export class AudioEngine {
     }
   }
 
+  /** A line already downloaded or downloading (prefetched while the student was pausing), if any. */
+  cached(text: string): Promise<AudioBuffer | null> | undefined {
+    return this.cache.get(text);
+  }
+
   /** Download the whole line first (for prefetching the next question and short clips). */
   load(text: string): Promise<AudioBuffer | null> {
     const hit = this.cache.get(text);
@@ -164,7 +169,9 @@ export class AudioEngine {
 
   /** Stream a line from the API and start playing as soon as the first audio arrives. */
   async speak(text: string, onStart?: () => void): Promise<void> {
+    const gen = this.gen;
     const r = await this.fetchPcm(text);
+    if (gen !== this.gen) return;
     if (!r || !this.ctx) {
       this.ttsFailures++;
       return this.browserSpeak(text, onStart);
@@ -194,6 +201,11 @@ export class AudioEngine {
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
+        if (gen !== this.gen) {
+          // Stopped (the student cut in): drop the rest of the line.
+          reader.cancel().catch(() => {});
+          return;
+        }
         const merged = new Uint8Array(pending.length + value.length);
         merged.set(pending);
         merged.set(value, pending.length);
@@ -238,7 +250,11 @@ export class AudioEngine {
     });
   }
 
+  /** Bumped by stopSpeaking so a line that is still streaming stops adding audio. */
+  private gen = 0;
+
   stopSpeaking() {
+    this.gen++;
     this.sources.forEach((s) => {
       try {
         s.stop();

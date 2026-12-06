@@ -99,6 +99,33 @@ Files: `app/api/resume/parse/route.ts`, `lib/resume.ts`, `lib/llm.ts` (`generate
 
 The old error "Could not read this PDF right now" came from step 3: the cheapest model returned invalid JSON for a long resume (`Expected double-quoted property name …`). The schema plus model fallback fix that.
 
+## 4a. Resume check (ATS)
+
+Files: `lib/ats-rules.ts` (rules, no AI), `lib/ats.ts` (one AI call), `app/api/ats/route.ts`, `components/AtsView.tsx`.
+
+1. The text the ATS would get is the `pdf-parse` text layer (same extractor as §4). Under 250 letters = a scanned resume: the
+   check stops with "an ATS cannot read this" (no OCR here on purpose: a real ATS would not OCR it either).
+2. Rules score four parts: **parse** (garbled symbols / `(cid:)` tokens, pages, word count), **sections** (standard headings,
+   email, Indian phone formats, LinkedIn / GitHub), **content** (bullets, share with a result number, action verbs, weak
+   phrases, pronouns) plus **Indian fresher checks** (CGPA or %, class 10 and 12 marks, personal details, declaration,
+   generic objective).
+3. Gemini (plan tier, 12 s hedge, 45 s deadline) returns keyword sets per target (JD first, then roles), rewrites of the
+   weakest bullets, a summary line, claims to back up (using the student's readiness, weak topics and interview weak areas)
+   and likely interview questions. **Matching is done in code** (synonyms such as Excel = MS Excel, plurals, up to two
+   words inside a phrase), so the score is repeatable; rewrites whose original is not in the resume are dropped.
+4. Overall = parse 25% + sections 15% + content 20% + keywords 40% of the first target. Strong ≥ 75, Fair ≥ 55.
+   Nothing is stored.
+
+## 4b. Interview code editor
+
+Files: `lib/code.ts` (languages, limits, starters, prompt formatting), `lib/code-runner.ts` (browser), `lib/code-server.ts` + `app/api/code/run/route.ts` (server), `components/CodePanel.tsx`.
+
+- Python: Pyodide (`cdn.jsdelivr.net/pyodide/v314.0.8`) in a **module** Web Worker (Pyodide 314 refuses classic workers). `input()` reads the student's input box line by line; tracebacks are cut to the student's own lines.
+- JavaScript: Web Worker; `console.log` captured; `input()` / `readline()` / `prompt()` read the input box.
+- Both are terminated after 8 s of running (Python gets 90 s to load the first time).
+- C, C++, Java: `/api/code/run` → Wandbox `compile.json` (`save: false`), compilers picked from `list.json` (cached 6 h); Java's `public class` is made package-private because Wandbox compiles `prog.java`. Retries on "OCI runtime error" (busy) up to 3 times in 45 s.
+- The submitted code and its last run go into `Turn.code` (inside the interview's `turns` JSON), the follow-up prompt and the report prompt.
+
 ## 5. Two-stage adaptive diagnostic
 
 Files: `data/aptitude.ts` (stage 1 bank), `data/domain.ts` (stage 2 banks), `lib/aptitude.ts` (engine + routing), `lib/attempt.ts` (timer, finishing, zero-repeat), `app/api/aptitude/{start,answer,sync}`.
@@ -190,6 +217,8 @@ All routes are `POST` and need a signed-in session (`401` otherwise, `503` if Su
 | `/api/interview/next` | `{ profile, notes, turn, recent, nextQuestion, followUpsThisQ, followUpsTotal, skipped, level }` | `{ action, say, question, notes, drop_topic }` | – |
 | `/api/interview/analyze` | `{ audio (b64), mime, question }` | `{ delivery }` | – |
 | `/api/interview/report` | `{ turns, plan }` (profile read from DB) | `{ id, report, metrics }` | `interviews`, `readiness` |
+| `/api/ats` | multipart: `roles` (JSON array, ≤ 3), `jd` (≤ 8,000 chars, optional), `file` (PDF, optional; otherwise the latest saved resume, downloaded with the student's session) | `{ result }`: score, band, parts, issues, keywords per target, rewrites, summaryLine, defend, probes, read | – (nothing saved; an uploaded file is not stored) |
+| `/api/code/run` | `{ language: c \| cpp \| java, source (≤ 20,000), stdin (≤ 5,000) }` | `{ result: RunResult }` (stdout, stderr, compileError, exitCode, ms, unavailable?) ; 429 over 8 runs/min | – |
 | `/api/review` | `{}` (everything read from DB) | `{ review, saved }`; reuses a review under 60 s old with the same inputs | `reviews` |
 | `/api/aptitude/sync` | `{ attemptId, questionId, choice \| null }` | `{ ok, remaining }`, or the finished stage after the deadline | `aptitude_attempts.draft`, `last_sync_at` |
 | `GET /api/ops/analytics` | `?days=7\|30\|90[&format=csv&table=items\|daily\|cohorts]` | analytics JSON or CSV; **404 unless admin** | – |
