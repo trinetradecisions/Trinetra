@@ -159,8 +159,8 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 1. **Start:** Emma greets ("Hi Priya, I'm Emma… How are you doing?"). Meanwhile `/start` plans the interview and the short reaction clips ("Hmm, okay", "I see", the nudge) load from cache or TTS.
 2. **Small talk:** the student replies; `/warmup` returns a short human reaction plus a real project name from the profile (fixed text around it, so Emma never invents history).
 3. **Loop for each answer:**
-   - **Listening**: no button. Mic level + new recognition words count as speech; the noise floor is the quietest moment of the first 0.4 s (threshold 0.012-0.03). The turn ends after 2.5 s of silence (3.2 s under 6 words, 2 s after 40+ words, 3.8 s if the last word is "and/so/because/um…", 4.5 s if recognition has no words yet). After 15 s of silence: "Take your time…". 45 s with no speech ends the turn.
-   - **Not finished?** Until the reply has been spoken, speech while "thinking" (0.4 s above the threshold) or the "I wasn't finished" button undoes the reply (turn, counters, notes, plan) and keeps listening; the two parts are joined into one answer.
+   - **Listening**: no button. Mic level + new recognition words count as speech; the noise floor is the quietest moment of the first 0.4 s (threshold 0.012-0.03). The turn ends after 1.4 s of silence; 0.9 s when speech recognition has closed the sentence (it heard them finish); 0.5 s after a sign-off ("that's it", "that's all", "I'm done", "thank you"); 2 s under 6 words; 2.6 s if the last word is "and/so/because/um…"; 3 s if recognition has no words yet. After 15 s of silence: "Take your time…". 45 s with no speech ends the turn.
+   - **Not finished?** Speech while "thinking" (0.4 s above the threshold), speech in the first 2 s of the reply (0.6 s above a higher bar, 3x threshold or 0.045, against echo; stops her voice), or the "I wasn't finished" button undoes the reply (turn, counters, notes, plan) and keeps listening; the two parts are joined into one answer.
    - **Voice ready early**: when a reply prepared during a pause comes back, its audio is downloaded too (max 2 per answer), so a matching reply plays at once.
    - **Speculation**: when the student pauses (>0.7 s), `/next` is called early with the words so far. If the final text matches closely, that prepared reply is used.
    - **Reply**: `/next` returns `follow_up` (recap + question), `next` (bridge + next planned question), `repeat` or `clarify`, plus notepad updates and `drop_topic`.
@@ -174,7 +174,7 @@ Note: `web/.env.local` still has `GEMINI_MODEL=gemini-2.5-flash`, a retired mode
 ## 8. Latency (main open concern)
 
 - Owner reports lag after answering. Breakdown per answer is logged as `[latency] answer N: silence wait …, reply ready +… ms (prepared during pause | asked after answer), voice started +… ms` in the **server log** (via `/api/log`) and the browser console.
-- Known costs: the silence wait (2-4.5 s by design since 2026-12-06; the reply and its voice are prepared during it); free-tier Gemini 1–3.5 s (sometimes up to 7 s; hedging fires a second model after 2 s); Sarvam first audio 0.3–0.5 s.
+- Known costs: the silence wait (0.5-3 s, usually 0.9-1.4 s; the reply and its voice are prepared during it); free-tier Gemini 1–3.5 s (sometimes up to 7 s; hedging fires a second model after 2 s); Sarvam first audio 0.3–0.5 s.
 - Ideas not done yet: paid Gemini tier (faster, steadier; needs owner OK); stream the model output and start TTS on the `say` field; move notepad updates to a background call; shorter silence wait if the answer is clearly complete.
 
 ## 9. Testing checklist
@@ -205,6 +205,7 @@ Docs: `docs/ARCHITECTURE.md` (platform architecture), `SPEC.md` (original MVP sp
 
 ## 11. Change log
 
+- 2026-12-06: **Shorter wait after answers** (owner: it waited too long and felt like it wanted "I'm done"). Ends on a closed sentence (0.9 s), a sign-off phrase (0.5 s) or 1.4 s of silence; talking in the first 2 s of the reply also takes it back.
 - 2026-12-06: **Tab icon**: replaced the default Next.js `app/favicon.ico` (the "N") with the TRINETRA mark (16/32/48 px, drawn from `public/icon.svg` with sharp); added `app/icon.svg` and `app/apple-icon.png` (180 px).
 - 2026-12-06: **Interview flow fixes from tester feedback** ("long gap between questions", "skipped to the next question while I was still answering", "no continuity", "keeps circling the same topic"). Longer, smarter silence wait and a noise-floor fix (soft voices were read as silence); "I wasn't finished" (button or just keep talking) undoes the reply; reply audio prefetched during pauses; stoppable streamed speech (`AudioEngine.gen`); follow-ups 1 per question / 4 total with a repeat guard and the asked-questions list; bridge + reworded next question follow on from the answer; planner spreads questions. **Vercel Analytics** added (`@vercel/analytics`, `<Analytics />` in the root layout; enable it in the Vercel project, counts after the next deploy).
 

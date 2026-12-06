@@ -60,6 +60,8 @@ const NUDGE = "Take your time, there's no hurry.";
 const CLIP_KEY = "mockpanel.clips.v6"; // + the voice id, so each voice keeps its own clips
 const ACK_LIKE = /^(ok(ay)?|hmm+|alright|right|fine|sure|got it|i see|mm-?hmm)[\s,.!]*((okay|fine|thank you|thanks)[.!]?)?$/i;
 // If the student stops on one of these words they are probably still thinking: wait longer.
+/** The student signs off ("that's it", "I'm done"): end the turn almost at once. */
+const SIGN_OFF = /\b(that'?s it|that'?s all|that is all|i'?m done|i am done|that'?s my answer|that'?s about it|thank you|thanks)[\s.!]*$/i;
 const TRAILING = /\b(and|so|because|but|like|then|the|a|an|of|to|with|which|that|um+|uh+|basically|actually|also|is|was)$/i;
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -365,11 +367,14 @@ export default function Interview({
         if (hasSpoken) {
           const text = tr.text;
           const words = text ? text.split(/\s+/).length : 0;
-          // Testers were cut off mid-answer at 1.5 s: people stop to think. The reply is prepared during the pause, so a
-          // longer wait costs little. Longest when the sentence is clearly unfinished.
-          let need = words < 6 ? 3200 : words < 40 ? 2500 : 2000;
-          if (TRAILING.test(text)) need = 3800;
-          if (useRec && !text) need = 4500;
+          // Balance: 1.5 s cut people off, 2.5-4.5 s felt like waiting to be told "I'm done". Now: end quickly when the
+          // sentence is complete (recognition closed it), wait longer only when it is clearly unfinished. Ending too
+          // early is cheap: talking again takes the reply back (see watchForMore).
+          const closed = useRec && !tr.interim && tr.lastFinalAt >= lastVoice - 300;
+          let need = words < 6 ? 2000 : closed ? 900 : 1400;
+          if (TRAILING.test(text)) need = 2600;
+          if (useRec && !text) need = 3000;
+          if (SIGN_OFF.test(text) && words >= 3) need = 500;
           // Start preparing the reply during the pause. A new guess only when 3+ new words came in (max 6 per answer).
           const specWords = lastSpec ? lastSpec.split(/\s+/).length : 0;
           if (onPause && words >= 2 && now - lastVoice > 700 && (!lastSpec || words - specWords >= 3) && specs < 6) {
@@ -519,10 +524,24 @@ export default function Interview({
       resumeNow.current = true;
       woke();
     };
+    let spokeAt = 0;
     const t = setInterval(() => {
-      if (phaseRef.current !== "thinking" || !engine.current) return void (n = 0);
-      n = engine.current.micLevel() > threshold * 1.3 ? n + 1 : 0;
-      if (n >= 4) wake.current?.();
+      const e = engine.current;
+      if (!e) return;
+      const lv = e.micLevel();
+      if (phaseRef.current === "thinking") {
+        n = lv > threshold * 1.3 ? n + 1 : 0;
+        if (n >= 4) wake.current?.();
+      } else if (phaseRef.current === "speaking") {
+        // In the first 2 s of the reply too, with a higher bar so the interviewer's own voice (echo) can't trigger it.
+        spokeAt ||= Date.now();
+        if (Date.now() - spokeAt > 2000) return void (n = 0);
+        n = lv > Math.max(threshold * 3, 0.045) ? n + 1 : 0;
+        if (n >= 6) {
+          wake.current?.();
+          e.stopSpeaking();
+        }
+      } else n = 0;
     }, 100);
     return { promise, stop: () => clearInterval(t) };
   };

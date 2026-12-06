@@ -313,6 +313,8 @@ export class Transcriber {
   final = "";
   interim = "";
   lastResultAt = 0;
+  /** When recognition last closed a sentence with nothing pending: it heard the speaker finish. */
+  lastFinalAt = 0;
   error: string | null = null;
   onChange: (() => void) | null = null;
 
@@ -344,6 +346,7 @@ export class Transcriber {
       }
       this.interim = interim.trim();
       this.lastResultAt = Date.now();
+      if (!this.interim) this.lastFinalAt = this.lastResultAt;
       this.onChange?.();
     };
     rec.onerror = (e) => {
