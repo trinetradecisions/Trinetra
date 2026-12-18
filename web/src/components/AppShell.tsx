@@ -52,6 +52,26 @@ const GROUPS: { label: string; items: Item[] }[] = [
   },
 ];
 const ALL = GROUPS.flatMap((g) => g.items);
+/** Policy pages, reachable from every signed-in page too (students look for them; Razorpay checks for them). */
+const LEGAL: [string, string][] = [
+  ["/pricing", "Pricing"],
+  ["/contact", "Contact"],
+  ["/terms", "Terms"],
+  ["/privacy", "Privacy"],
+  ["/refunds", "Refunds"],
+];
+
+function LegalLinks({ className = "" }: { className?: string }) {
+  return (
+    <nav aria-label="Policies" className={`flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted ${className}`}>
+      {LEGAL.map(([href, label]) => (
+        <Link key={href} href={href} className="hover:text-ink">
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
 /** Phone tabs: the four used most, plus More for the rest. */
 const TABS = ["/dashboard", "/plan", "/aptitude", "/interview"].map((h) => ALL.find((i) => i.href === h)!);
 const MORE = ALL.filter((i) => !TABS.includes(i));
@@ -110,6 +130,7 @@ export default function AppShell({ email, plan = null, children }: { email: stri
               <button className="text-sm font-medium text-ink/80 hover:text-brand">Sign out</button>
             </form>
           </div>
+          <LegalLinks className="px-2" />
           </div>
         </aside>
       </div>
@@ -149,6 +170,7 @@ export default function AppShell({ email, plan = null, children }: { email: stri
                 {n.label}
               </Link>
             ))}
+            <LegalLinks className="col-span-3 justify-center border-t border-line px-2 pt-2.5 pb-1.5" />
           </nav>
         </div>
       )}
