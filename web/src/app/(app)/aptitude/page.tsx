@@ -19,11 +19,13 @@ export default async function AptitudePage({ searchParams }: PageProps<"/aptitud
   const user = await getUser();
   if (!user) redirect("/login");
   const supabase = await createClient();
-  const [attempts, readiness, profile, pct] = await Promise.all([
+  const [attempts, readiness, profile, pct, round] = await Promise.all([
     supabase.from("aptitude_attempts").select(ATTEMPT_COLS).eq("user_id", user.id).order("started_at", { ascending: false }).limit(20),
     supabase.from("readiness").select("*").eq("user_id", user.id).maybeSingle(),
     supabase.from("profiles").select("target_role, company_type, experience_level, stream, branch").eq("id", user.id).maybeSingle(),
     percentiles(supabase),
+    // Latest game round status (a missing table just means no round yet).
+    supabase.from("game_rounds").select("status").eq("user_id", user.id).order("started_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const rows = (attempts.data as AttemptRow[] | null) ?? [];
 
@@ -59,6 +61,7 @@ export default async function AptitudePage({ searchParams }: PageProps<"/aptitud
       openAttempt={open ? { stage: open.stage ?? "general", deadline: open.deadline_at, locked } : null}
       pastReview={pastReview}
       percentiles={pct}
+      gameRound={(round.data?.status as "in_progress" | "completed" | undefined) ?? null}
     />
   );
 }

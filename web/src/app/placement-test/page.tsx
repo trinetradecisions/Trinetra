@@ -161,7 +161,7 @@ export default function PlacementTestPage() {
             Stage 3 · Voice mock interview
           </h2>
           <p className="max-w-2xl text-muted">
-            Your diagnostic score (55% general, 45% domain) sets the interview level: Foundation below 45, Stretch above 70, Standard in between.
+            Your diagnostic score (45% general, 35% domain, 20% game round of two short puzzle games) sets the interview level: Foundation below 45, Stretch above 70, Standard in between.
             The interviewer asks only about your profile, projects and role, and remembers your weak areas next time.
           </p>
         </section>

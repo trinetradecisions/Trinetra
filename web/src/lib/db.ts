@@ -156,7 +156,9 @@ export interface ReadinessRow {
   aptitude: number | null;
   domain: number | null;
   track: Track | "";
-  /** Stage 1 and stage 2 combined (0-100); this sets the interview level. */
+  /** Latest game round score (0-100); missing before the game-round migration. */
+  games?: number | null;
+  /** Stage 1, stage 2 and the game round combined (0-100); this sets the interview level. */
   diagnostic: number | null;
   interview_avg: number | null;
   interview_level: 1 | 2 | 3;

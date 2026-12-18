@@ -1,30 +1,33 @@
 /**
- * Practice games for game-based aptitude rounds (Capgemini, Cognizant, P&G and others use this style of test).
- * Original TRINETRA puzzles in two common genres; pure functions, safe on client and server.
+ * The game round of the diagnostic: two short puzzle games in the genres game-based aptitude rounds use
+ * (Capgemini, Cognizant and P&G use Aon's). Original TRINETRA puzzles; pure functions, safe on client and server.
  *
  * - Digit Lock: fill the blanks of an equation with digits 1-9, each digit at most once.
  * - Rule Shift: find the card that rearranges the top row of symbols into the bottom row.
  *
- * Both run for a fixed time, get harder after a correct answer and easier after a miss (levels 1-6),
- * and score points = the level of each puzzle solved.
+ * Each game runs for a fixed time, gets harder after a correct answer and easier after a miss (levels 1-6).
+ * The server generates every puzzle and checks every answer (lib/game-round.ts); the browser only draws them.
  */
 
 export type GameId = "digit-lock" | "rule-shift";
+export const GAME_ORDER: GameId[] = ["digit-lock", "rule-shift"];
 
-export const GAMES: Record<GameId, { name: string; seconds: number; blurb: string; trains: string }> = {
+export const GAMES: Record<GameId, { name: string; seconds: number; blurb: string; measures: string }> = {
   "digit-lock": {
     name: "Digit Lock",
-    seconds: 240,
+    seconds: 300,
     blurb: "Fill the blanks so the equation is true. Each digit 1-9 can be used only once per equation.",
-    trains: "Quick mental maths under time pressure, like the digit puzzles in game-based aptitude rounds.",
+    measures: "Numerical reasoning under time pressure",
   },
   "rule-shift": {
     name: "Rule Shift",
-    seconds: 240,
+    seconds: 300,
     blurb: "Pick the card that turns the top row of symbols into the bottom row. Each card moves symbols along its lines.",
-    trains: "Spotting a rule from an example and switching rules fast, like the symbol-order puzzles in game-based rounds.",
+    measures: "Deductive reasoning and switching between rules",
   },
 };
+/** Whole round, for display. */
+export const ROUND_MINUTES = GAME_ORDER.reduce((s, g) => s + GAMES[g].seconds, 0) / 60;
 
 export const MAX_LEVEL = 6;
 export const nextLevel = (level: number, correct: boolean) => Math.max(1, Math.min(MAX_LEVEL, level + (correct ? 1 : -1)));
@@ -177,30 +180,28 @@ export function makeRulePuzzle(level: number): RulePuzzle {
 
 /* ------------------------------------------------------------------ Scores */
 
-export interface GameResult {
-  game: GameId;
-  points: number;
-  correct: number;
-  attempted: number;
-  maxLevel: number;
-  /** Average time per correct answer, in milliseconds. */
-  avgMs: number;
-  durationS: number;
+/** What the browser sees: the puzzle without its answer. */
+export type PublicPuzzle =
+  | { kind: "digit"; left: Tok[]; target: number }
+  | { kind: "rule"; input: Shape[]; output: Shape[]; known: RulePuzzle["known"]; options: Card[] };
+
+/** A missed puzzle, shown after the round with a right answer. */
+export type Miss =
+  | { kind: "digit"; equation: string; target: number; right: string }
+  | { kind: "rule"; input: Shape[]; output: Shape[]; known: RulePuzzle["known"]; right: Card };
+
+/**
+ * Net points: the level of every puzzle solved, minus a third of the level for every miss
+ * (so tapping at random on Rule Shift's four cards earns nothing on average).
+ */
+export function netPoints(results: { level: number; correct: boolean }[]): number {
+  return Math.max(0, results.reduce((s, r) => s + (r.correct ? r.level : -r.level / 3), 0));
 }
 
-/** Server-side check of a posted score: shape and plausible bounds (a practice score, not a graded one). */
-export function validResult(x: unknown): GameResult | null {
-  if (!x || typeof x !== "object") return null;
-  const r = x as Record<string, unknown>;
-  const int = (v: unknown, lo: number, hi: number) => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? (v as number) : null);
-  const game = r.game === "digit-lock" || r.game === "rule-shift" ? r.game : null;
-  const attempted = int(r.attempted, 0, 300);
-  const correct = int(r.correct, 0, 300);
-  const maxLevel = int(r.maxLevel, 1, MAX_LEVEL);
-  const points = int(r.points, 0, 300 * MAX_LEVEL);
-  const avgMs = int(r.avgMs, 0, 600_000);
-  const durationS = int(r.durationS, 0, 600);
-  if (!game || attempted == null || correct == null || maxLevel == null || points == null || avgMs == null || durationS == null) return null;
-  if (correct > attempted || points > correct * MAX_LEVEL || points < correct) return null;
-  return { game, points, correct, attempted, maxLevel, avgMs, durationS };
-}
+/**
+ * Game score 0-100 from net points. Provisional scale until there is real data: a steady student
+ * (80% right; about 20 s per Digit Lock puzzle or 6 s per Rule Shift card, mostly levels 4-5) lands around 65-70.
+ * Calibrate HALF from the ops console once a few hundred rounds are in.
+ */
+const HALF: Record<GameId, number> = { "digit-lock": 32, "rule-shift": 100 };
+export const gameScore = (game: GameId, net: number) => Math.round(100 * (1 - Math.pow(0.5, net / HALF[game])));

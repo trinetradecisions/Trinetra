@@ -146,7 +146,7 @@ Files: `data/aptitude.ts` (stage 1 bank), `data/domain.ts` (stage 2 banks), `lib
 - **Strict timer**: `DURATION_S` = 25 min (stage 1) / 12 min (stage 2). `state.deadline` (and the `deadline_at` column) is fixed at the start; the clock keeps running while the tab is closed. Every route checks it: after `deadline + 5 s` an answer is not scored. Instead `expire()` scores the question on screen with the last autosaved pick (only if saved before the deadline), and every question not reached is a miss on a medium item (b = 0), so running out the clock never helps. An answer arriving inside the 5 s grace counts, then the stage ends (`ended_by = 'timeout'`). The browser shows a floating countdown corrected for clock skew (`serverNow`), and submits the pick at zero.
 - **Autosave and resume**: `/api/aptitude/sync` stores `{q, c, at}` in a separate `draft` column every 15 s, 400 ms after a pick changes, and on `visibilitychange`/`pagehide` (sendBeacon). It never writes `state`, so it cannot race an answer. Reopening `/aptitude` shows a **Resume diagnostic** banner with the live time left and the number of locked answers. Resuming returns the same question and the saved pick; answered questions cannot be changed. Resuming after the deadline shows the result.
 - **Scores**: section score = 100 / (1 + e^(−1.2θ)), θ = 0 → 50 (about a campus pass). Stage 1 overall is weighted by target: finance/analyst 0.4/0.3/0.15/0.15 (Q/L/V/SJT); people roles 0.15/0.2/0.35/0.3; business 0.25 each; selective companies 0.35/0.35/0.15/0.15; otherwise 0.3/0.3/0.2/0.2. Stage 2 overall = the domain score.
-- **Diagnostic** = 0.55 × stage 1 + 0.45 × stage 2 (either alone if only one is done).
+- **Diagnostic** = 0.45 × stage 1 + 0.35 × stage 2 + 0.20 × game round, re-weighted over the parts taken (0.55 × stage 1 + 0.45 × stage 2 until a game round is played; the game round alone sets no diagnostic).
 - **Weak topics**: topics of missed items, easiest misses first; merged with older focus areas (newest first, max 6).
 - **After the stage**: every question shown is listed with the student's answer, the correct answer and an explanation (time-outs included), plus the percentile against other TRINETRA students (`my_percentiles()`: latest completed attempt per student; domain within the same track; ties count half).
 - **Security**: banks, answers and engine state never reach the browser. `/answer` accepts only the question the server asked last, measures time on the server, and the unique key stops double scoring. The review with answers is sent only after the attempt is complete. In-progress attempts from before the two-stage engine (no `state.stage`) are abandoned and restarted.
@@ -156,7 +156,7 @@ Files: `data/aptitude.ts` (stage 1 bank), `data/domain.ts` (stage 2 banks), `lib
 `readiness.interview_level` (1 Foundation, 2 Standard, 3 Stretch) is recomputed after every diagnostic stage and every interview:
 
 ```
-diagnostic = 0.55 × stage 1 + 0.45 × stage 2   (or whichever exists)
+diagnostic = 0.45 × stage 1 + 0.35 × stage 2 + 0.20 × game round   (55/45 without a game round)
 score = diagnostic only                         (no interviews yet)
       = 0.4 × diagnostic + 0.6 × interview_avg  (both; interview_avg = mean of the last 5 interviews)
 level = 1 if score < 45, 3 if score > 70, else 2      (2 by default)

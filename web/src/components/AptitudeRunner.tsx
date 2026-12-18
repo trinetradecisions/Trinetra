@@ -32,6 +32,8 @@ interface Props {
   openAttempt: { stage: Stage; deadline: string | null; locked: number } | null;
   pastReview: { attempt: AttemptRow; items: ReviewItem[] } | null;
   percentiles: Percentiles | null;
+  /** Status of the student's latest game round, if any. */
+  gameRound: "in_progress" | "completed" | null;
 }
 
 type Started = { attemptId: string; question: PublicQuestion; resumed: boolean; locked: number; draft: number | null; deadline: string; serverNow: number };
@@ -111,7 +113,7 @@ function resultFromAttempt(a: AttemptRow, r: ReadinessRow | null): Result {
   };
 }
 
-export default function AptitudeRunner({ attempts, readiness, target, openStage, openAttempt, pastReview, percentiles }: Props) {
+export default function AptitudeRunner({ attempts, readiness, target, openStage, openAttempt, pastReview, percentiles, gameRound }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<"intro" | "test" | "result">(pastReview ? "result" : "intro");
   const [attemptId, setAttemptId] = useState("");
@@ -614,15 +616,23 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
 
       <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold">Practice games</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold">Game round</h2>
+            <span className="font-mono text-xs text-muted">2 games · 10 min</span>
+          </div>
           <p className="mt-1 text-sm text-muted">
-            Capgemini, Cognizant, P&amp;G and others now screen freshers with short puzzle games. Practise the common kinds in 4-minute runs. They
-            do not change your diagnostic score.
+            Capgemini, Cognizant, P&amp;G and others now screen freshers with short puzzle games. Two games, Digit Lock and Rule Shift, worth 20% of
+            your diagnostic score.
           </p>
         </div>
-        <ButtonLink href="/aptitude/games" variant="secondary" className="shrink-0">
-          Play practice games
-        </ButtonLink>
+        <div className="flex shrink-0 items-center gap-4">
+          <span className="text-right">
+            <span className="block font-mono text-2xl font-semibold">{readiness?.games ?? "–"}</span>
+          </span>
+          <ButtonLink href="/aptitude/games" variant={gameRound === "in_progress" || (generalDone && readiness?.games == null) ? "primary" : "secondary"}>
+            {gameRound === "in_progress" ? "Resume game round" : readiness?.games != null ? "See result or retake" : "Start game round"}
+          </ButtonLink>
+        </div>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
@@ -641,7 +651,7 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
             <li>• Keep a pen and paper handy for the numbers.</li>
             <li>• Once you finish, you see the correct answer and an explanation for every question.</li>
             <li>
-              • Diagnostic score = 55% general + 45% domain. Below 45 starts interviews at Foundation, above 70 at Stretch. After a few interviews, your
+              • Diagnostic score = 45% general + 35% domain + 20% game round (55% general + 45% domain until you play the game round). Below 45 starts interviews at Foundation, above 70 at Stretch. After a few interviews, your
               interview scores count more.
             </li>
           </ul>

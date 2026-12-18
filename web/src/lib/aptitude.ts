@@ -273,11 +273,20 @@ export function finalResult(state: AttemptState, targetRole: string, company: Co
   return { stage: "general", ...score, overall, weak_topics: weakTopics(state) };
 }
 
-/** Stage 1 + stage 2 in one number: general aptitude counts a bit more, the domain test a bit less. */
-export function diagnosticScore(aptitude: number | null, domain: number | null): number | null {
-  if (aptitude == null) return domain;
-  if (domain == null) return aptitude;
-  return Math.round(0.55 * aptitude + 0.45 * domain);
+/**
+ * Stage 1, stage 2 and the game round in one number. Without a game round: 55% general + 45% domain (as before).
+ * With one: 45% general + 35% domain + 20% games, re-weighted over the parts taken.
+ */
+export function diagnosticScore(aptitude: number | null, domain: number | null, games: number | null = null): number | null {
+  if (games == null) {
+    if (aptitude == null) return domain;
+    if (domain == null) return aptitude;
+    return Math.round(0.55 * aptitude + 0.45 * domain);
+  }
+  if (aptitude == null && domain == null) return null; // the game round alone is not a diagnostic
+  const parts = [[aptitude, 0.45], [domain, 0.35], [games, 0.2]].filter((p): p is [number, number] => p[0] != null);
+  const w = parts.reduce((s, p) => s + p[1], 0);
+  return Math.round(parts.reduce((s, p) => s + p[0] * p[1], 0) / w);
 }
 
 /**

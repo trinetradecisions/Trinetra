@@ -134,10 +134,11 @@ export async function finish(admin: Admin, supabase: UserClient, userId: string,
     .update({ state, status: "completed", completed_at: now, last_sync_at: now, ended_by: endedBy, ...scores })
     .eq("id", att.id);
 
-  const { data: prev } = await admin.from("readiness").select("aptitude, domain, interview_avg, focus_areas").eq("user_id", userId).maybeSingle();
+  // "*" so this still works before the game-round migration adds readiness.games.
+  const { data: prev } = await admin.from("readiness").select("*").eq("user_id", userId).maybeSingle();
   const aptitude = stage === "general" ? result.overall : ((prev?.aptitude as number | null) ?? null);
   const domain = result.stage === "domain" ? result.domain : ((prev?.domain as number | null) ?? null);
-  const diagnostic = diagnosticScore(aptitude, domain);
+  const diagnostic = diagnosticScore(aptitude, domain, (prev?.games as number | null) ?? null);
   const interviewAvg = (prev?.interview_avg as number | null) ?? null;
   const level = interviewLevel(diagnostic, interviewAvg);
   const focus = focusAreas(result, (prev?.focus_areas as string[] | null) ?? []);

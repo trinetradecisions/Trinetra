@@ -71,7 +71,7 @@ function factsText(i: ReviewInput) {
     "",
     "Diagnostic scores (0-100; ~50 is a typical campus pass level):",
     r
-      ? `Quant ${r.quant ?? "not taken"}, Logical ${r.logical ?? "not taken"}, Verbal ${r.verbal ?? "not taken"}, Situational judgement ${r.sjt ?? "not taken"}, General aptitude overall ${r.aptitude ?? "not taken"}, Domain (${TRACK_LABEL[track]}) ${r.domain ?? "not taken"}, Combined diagnostic ${r.diagnostic ?? "n/a"}, Interview average ${r.interview_avg ?? "no interviews"}, Interview level ${LEVEL_LABEL[r.interview_level]}`
+      ? `Quant ${r.quant ?? "not taken"}, Logical ${r.logical ?? "not taken"}, Verbal ${r.verbal ?? "not taken"}, Situational judgement ${r.sjt ?? "not taken"}, General aptitude overall ${r.aptitude ?? "not taken"}, Domain (${TRACK_LABEL[track]}) ${r.domain ?? "not taken"}, Game round (puzzle games) ${r.games ?? "not taken"}, Combined diagnostic ${r.diagnostic ?? "n/a"}, Interview average ${r.interview_avg ?? "no interviews"}, Interview level ${LEVEL_LABEL[r.interview_level]}`
       : "No tests taken yet.",
     i.weakTopics.general.length ? `Weak topics in general aptitude: ${i.weakTopics.general.join(", ")}` : "",
     i.weakTopics.domain.length ? `Weak topics in the domain test: ${i.weakTopics.domain.join(", ")}` : "",

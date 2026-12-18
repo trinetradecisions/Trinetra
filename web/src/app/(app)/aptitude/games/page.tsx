@@ -1,37 +1,26 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import Games, { type GameStats } from "@/components/Games";
-import type { GameId } from "@/lib/games";
-import { createClient, getUser } from "@/lib/supabase/server";
+import GameRound from "@/components/GameRound";
+import { latestRound, viewFor, type RoundView } from "@/lib/game-round";
+import { createAdminClient, getUser } from "@/lib/supabase/server";
 
 // Per-student page: reads the session cookie on every request, so navigation waits for the server (Cache Components).
 export const instant = false;
 
-export const metadata: Metadata = { title: "Practice games" };
+export const metadata: Metadata = { title: "Game round" };
 
-export default async function GamesPage() {
+/** The game round of the diagnostic: resumes an open round or shows the latest result. */
+export default async function GameRoundPage() {
   const user = await getUser();
   if (!user) redirect("/login");
-  const supabase = await createClient();
-  // Students read their own scores (RLS). If the table is not there yet, the games still run without saving.
-  const { data, error } = await supabase
-    .from("game_scores")
-    .select("game, points")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(500);
-
-  const stats: Record<GameId, GameStats> = {
-    "digit-lock": { best: null, last: null, plays: 0 },
-    "rule-shift": { best: null, last: null, plays: 0 },
-  };
-  for (const row of (data as { game: GameId; points: number }[] | null) ?? []) {
-    const s = stats[row.game];
-    if (!s) continue;
-    if (s.last == null) s.last = row.points;
-    s.best = Math.max(s.best ?? 0, row.points);
-    s.plays++;
+  const admin = createAdminClient();
+  // The round's state (answers) is read only on the server, after the session check, as on the aptitude page.
+  const probe = await admin.from("game_rounds").select("id", { head: true, count: "exact" }).eq("user_id", user.id);
+  const available = !probe.error;
+  let view: RoundView = { status: "none" };
+  if (available) {
+    const round = await latestRound(admin, user.id);
+    if (round) view = await viewFor(admin, round);
   }
-
-  return <Games stats={stats} saving={!error} />;
+  return <GameRound initial={view} available={available} />;
 }

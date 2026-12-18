@@ -249,6 +249,7 @@ export function readinessAxes(r: {
   verbal: number | null;
   sjt: number | null;
   domain: number | null;
+  games?: number | null;
   interview_avg: number | null;
 } | null) {
   return [
@@ -257,6 +258,7 @@ export function readinessAxes(r: {
     { label: "Verbal", value: r?.verbal ?? null },
     { label: "Judgement", value: r?.sjt ?? null },
     { label: "Domain", value: r?.domain ?? null },
+    { label: "Games", value: r?.games ?? null },
     { label: "Interview", value: r?.interview_avg ?? null },
   ];
 }
