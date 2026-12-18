@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PublicQuestion, ReviewItem } from "@/lib/aptitude";
 import type { Percentiles } from "@/lib/attempt";
+import { useFocusMode } from "@/lib/use-focus-mode";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import { LEVEL_LABEL, SECTION_LABEL, TRACK_LABEL, type AttemptRow, type ReadinessRow, type Stage, type Track } from "@/lib/db";
 import { Badge, Button, ButtonLink, Card, Meter, Notice, PageHeader, RadarChart, ScoreRing, readinessAxes, scoreTone } from "./ui";
 
@@ -49,7 +51,7 @@ const clock = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).pa
 function Countdown({ secs, saved }: { secs: number; saved: "saved" | "saving" | "offline" | "" }) {
   const tone = secs <= 30 ? "text-bad" : secs <= 120 ? "text-warn" : "text-ink";
   return (
-    <div className="fixed top-[76px] right-3 z-30 lg:top-6 lg:right-8" role="timer" aria-label={`${clock(secs)} left`}>
+    <div className="fixed top-[calc(76px+env(safe-area-inset-top))] right-3 z-30 lg:top-6 lg:right-8" role="timer" aria-label={`${clock(secs)} left`}>
       <div className={`glass-strong flex items-center gap-2.5 rounded-full py-2 pr-4 pl-3 ${secs <= 30 ? "ring-2 ring-bad/40 motion-safe:animate-pulse" : ""}`}>
         <svg viewBox="0 0 24 24" className={`h-4 w-4 ${tone}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
           <circle cx="12" cy="13" r="8" />
@@ -116,6 +118,9 @@ function resultFromAttempt(a: AttemptRow, r: ReadinessRow | null): Result {
 export default function AptitudeRunner({ attempts, readiness, target, openStage, openAttempt, pastReview, percentiles, gameRound }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<"intro" | "test" | "result">(pastReview ? "result" : "intro");
+  // A timed test: keep the phone screen on.
+  useWakeLock(phase === "test");
+  useFocusMode(phase === "test");
   const [attemptId, setAttemptId] = useState("");
   const [q, setQ] = useState<PublicQuestion | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
@@ -330,7 +335,7 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
                 role="radio"
                 aria-checked={choice === i}
                 onClick={() => setChoice(i)}
-                className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition ${
+                className={`flex min-h-12 items-center gap-3 rounded-2xl border px-4 py-3 text-left text-[15px] transition sm:text-sm ${
                   choice === i ? "border-brand bg-brand-soft text-ink" : "border-line bg-white/50 hover:border-brand/50"
                 }`}
               >
@@ -344,11 +349,12 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
             ))}
           </div>
           {error && <Notice tone="bad">{error}</Notice>}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+          {/* Phones: the answer bar stays at the bottom of the screen, within thumb reach. */}
+          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[inherit] border-t border-line bg-white/90 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:rounded-none sm:bg-transparent sm:px-0 sm:pt-5 sm:pb-0 sm:backdrop-blur-none">
             <Button variant="ghost" onClick={() => submit(-1)} disabled={!!busy}>
               Skip
             </Button>
-            <Button onClick={() => choice != null && submit(choice)} disabled={!!busy || choice == null}>
+            <Button className="flex-1 sm:flex-none" onClick={() => choice != null && submit(choice)} disabled={!!busy || choice == null}>
               {busy ? "Checking…" : q.number === q.total ? "Finish" : "Next question"}
             </Button>
           </div>
@@ -357,7 +363,7 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
           {q.section === "sjt"
             ? "Pick what you would actually do: the response that solves the problem and keeps trust."
             : "The test adapts to you: questions get harder or easier based on your answers."}{" "}
-          Keys 1–4 pick, Enter submits. Your pick saves automatically; answered questions are locked.
+          <span className="hidden sm:inline">Keys 1–4 pick, Enter submits. </span>Your pick saves automatically; answered questions are locked.
         </p>
       </div>
     );

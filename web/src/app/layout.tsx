@@ -49,6 +49,8 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: `${SITE_NAME}: ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
   robots: { index: true, follow: true },
   formatDetection: { telephone: false, email: false, address: false },
+  // Added to an iPhone home screen, it opens full screen like an app.
+  appleWebApp: { title: SITE_NAME, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -56,6 +58,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   themeColor: "#eef2f8",
   colorScheme: "light",
+  // Lets the app use the whole screen on notched phones; the shell pads itself with the safe-area insets.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

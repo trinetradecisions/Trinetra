@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GAMES, GAME_ORDER, MAX_LEVEL, ROUND_MINUTES, type Card as RuleCard, type GameId, type Miss, type PublicPuzzle, type RulePuzzle, type Shape } from "@/lib/games";
 import type { GameSummary, RoundView } from "@/lib/game-round";
+import { useFocusMode } from "@/lib/use-focus-mode";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import { Badge, Button, ButtonLink, Card, Notice, PageHeader, scoreTone } from "./ui";
 
 /* ------------------------------------------------------------------ Round runner */
@@ -13,6 +15,9 @@ import { Badge, Button, ButtonLink, Card, Notice, PageHeader, scoreTone } from "
  */
 export default function GameRound({ initial, available }: { initial: RoundView; available: boolean }) {
   const [view, setView] = useState<RoundView>(initial);
+  // Timed games: keep the phone screen on while a game is open.
+  useWakeLock(view.status !== "none" && view.status !== "done");
+  useFocusMode(view.status !== "none" && view.status !== "done");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<"ok" | "bad" | null>(null);

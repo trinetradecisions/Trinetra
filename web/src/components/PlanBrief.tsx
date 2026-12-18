@@ -90,7 +90,7 @@ export function TodayStrip({ plan, current }: { plan: PlanBrief; current: string
   const here = onTodaysPage(plan, current);
   if (here)
     return (
-      <div className="no-print mb-5 flex items-center justify-between gap-3 rounded-2xl border border-brand/15 bg-brand/[0.05] px-4 py-2.5 text-sm">
+      <div className="focus-hide no-print mb-5 flex items-center justify-between gap-3 rounded-2xl border border-brand/15 bg-brand/[0.05] px-4 py-2.5 text-sm">
         <span className="flex min-w-0 items-center gap-2.5">
           <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden />
           <span className="truncate">
@@ -105,7 +105,7 @@ export function TodayStrip({ plan, current }: { plan: PlanBrief; current: string
   return (
     <Link
       href={plan.today.href}
-      className="no-print mb-5 flex items-center gap-3 rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 shadow-[0_8px_24px_-18px_rgba(22,27,74,0.4)] lg:hidden"
+      className="focus-hide no-print mb-5 flex items-center gap-3 rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 shadow-[0_8px_24px_-18px_rgba(22,27,74,0.4)] lg:hidden"
     >
       <Ring done={plan.done} total={plan.total} size={30} />
       <span className="min-w-0 flex-1">

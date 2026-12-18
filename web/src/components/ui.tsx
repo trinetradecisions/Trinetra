@@ -16,7 +16,7 @@ const VARIANTS: Record<Variant, string> = {
   danger: "border border-bad/30 bg-white/60 text-bad hover:bg-bad-soft",
 };
 const BTN =
-  "inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition sm:min-h-0 disabled:pointer-events-none disabled:opacity-50";
 
 export function Button({ variant = "primary", className, ...rest }: ComponentProps<"button"> & { variant?: Variant }) {
   return <button className={cx(BTN, VARIANTS[variant], className)} {...rest} />;
@@ -57,7 +57,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
 }
 
 const INPUT =
-  "w-full rounded-2xl border border-white/90 bg-white/70 px-4 py-2.5 text-sm text-ink shadow-[0_1px_2px_rgba(22,27,74,0.06)_inset] placeholder:text-muted/60 outline-none transition focus:border-brand/50 focus:bg-white focus:ring-4 focus:ring-brand/10";
+  "w-full rounded-2xl border border-white/90 bg-white/70 px-4 py-2.5 text-base text-ink shadow sm:text-sm-[0_1px_2px_rgba(22,27,74,0.06)_inset] placeholder:text-muted/60 outline-none transition focus:border-brand/50 focus:bg-white focus:ring-4 focus:ring-brand/10";
 
 export function Input({ className, ...rest }: ComponentProps<"input">) {
   return <input className={cx(INPUT, className)} {...rest} />;

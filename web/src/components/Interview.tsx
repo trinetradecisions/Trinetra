@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Orb, { type OrbMode } from "./Orb";
 import { Badge, Button, ButtonLink, Card, Logo } from "./ui";
 import { LEVEL_LABEL } from "@/lib/db";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import { AudioEngine, Transcriber, blobToBase64, recognitionSupported } from "@/lib/audio";
 import { INTERVIEWER, LETS_START, greetingFor } from "@/lib/greeting";
 import { DEFAULT_VOICE, voiceId } from "@/lib/voices";
@@ -152,6 +153,8 @@ export default function Interview({
   onQuit: () => void;
 }) {
   const [phase, setPhaseState] = useState<Phase>("ready");
+  // Keep the phone screen on for the whole interview.
+  useWakeLock(phase !== "ready" && phase !== "error");
   const [needCredits, setNeedCredits] = useState(false);
   const isTaster = useRef(false);
   const [caption, setCaption] = useState("");
@@ -909,12 +912,12 @@ export default function Interview({
 
   // ───────────────────────────── During the interview: full-screen room in the same design language
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-paper text-ink">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden overscroll-none bg-paper text-ink">
       <div
         className="pointer-events-none absolute inset-0"
         style={{ background: "radial-gradient(ellipse at 50% 36%, rgba(51,64,196,0.16), transparent 55%), radial-gradient(ellipse at 85% 100%, rgba(232,72,59,0.10), transparent 50%), radial-gradient(ellipse at 10% 90%, rgba(15,154,133,0.10), transparent 50%)" }}
       />
-      <header className="relative z-10 flex items-center justify-between gap-4 glass rounded-none border-x-0 border-t-0 px-5 py-3.5">
+      <header className="relative z-10 flex items-center justify-between gap-4 glass rounded-none border-x-0 border-t-0 px-5 pt-[calc(0.875rem+env(safe-area-inset-top))] pb-3.5">
         <Logo />
         <div className="hidden flex-1 items-center justify-center gap-3 sm:flex">
           {progress.n > 0 && (
@@ -1004,7 +1007,7 @@ export default function Interview({
       </section>
 
       {phase !== "scoring" && phase !== "error" && (
-        <footer className="relative z-10 flex justify-center gap-3 px-5 pb-6">
+        <footer className="relative z-10 flex justify-center gap-3 px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           {canResume && (phase === "thinking" || phase === "speaking") && (
             <Button
               variant="secondary"

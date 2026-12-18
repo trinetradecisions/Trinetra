@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import type { PlanBrief } from "@/lib/my-plan";
+import InstallApp from "./InstallApp";
 import { PlanSidebarCard, TodayStrip } from "./PlanBrief";
 import { Logo } from "./ui";
 
@@ -135,7 +136,7 @@ export default function AppShell({ email, plan = null, children }: { email: stri
         </aside>
       </div>
 
-      <header className="no-print glass sticky top-0 z-20 flex items-center justify-between rounded-none border-x-0 border-t-0 px-4 py-3 lg:hidden">
+      <header className="no-print glass sticky top-0 z-20 flex items-center justify-between rounded-none border-x-0 border-t-0 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 lg:hidden">
         <Link href="/dashboard" aria-label="TRINETRA dashboard">
           <Logo />
         </Link>
@@ -144,7 +145,8 @@ export default function AppShell({ email, plan = null, children }: { email: stri
         </form>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">
+      <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">
+        <InstallApp show={path === "/dashboard"} />
         {plan && <TodayStrip plan={plan} current={path} />}
         {children}
       </main>
@@ -155,7 +157,7 @@ export default function AppShell({ email, plan = null, children }: { email: stri
           <nav
             id="more-menu"
             aria-label="More"
-            className="glass-strong absolute inset-x-3 bottom-[86px] grid grid-cols-3 gap-1 rounded-[22px] p-2"
+            className="glass-strong absolute inset-x-3 bottom-[calc(86px+env(safe-area-inset-bottom))] grid grid-cols-3 gap-1 rounded-[22px] p-2"
             onClick={(e) => e.stopPropagation()}
           >
             {MORE.map((n) => (
@@ -175,7 +177,7 @@ export default function AppShell({ email, plan = null, children }: { email: stri
         </div>
       )}
 
-      <nav className="no-print glass-strong fixed inset-x-3 bottom-3 z-30 grid grid-cols-5 rounded-[22px] px-1 lg:hidden" aria-label="Main">
+      <nav className="focus-hide no-print glass-strong fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 grid grid-cols-5 rounded-[22px] px-1 lg:hidden" aria-label="Main">
         {TABS.map((n) => (
           <Link
             key={n.href}

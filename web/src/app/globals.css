@@ -66,18 +66,44 @@
 
 html {
   background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Phones: no grey flash on tap, and no double-tap-to-zoom delay on controls (games need fast taps). */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary,
+[role="button"] {
+  touch-action: manipulation;
 }
 
 /* Coloured light behind the glass: lapis top-left, kumkum-peach right, saffron low. Fixed so panels float over it. */
 body {
   color: var(--ink);
+  background: transparent;
+}
+/* The light sits on its own fixed layer: "background-attachment: fixed" is ignored on iPhones and repaints on every
+   scroll on Android, which made scrolling heavy on budget phones. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background:
     radial-gradient(900px 620px at 8% -6%, rgba(51, 64, 196, 0.2), transparent 62%),
     radial-gradient(760px 560px at 100% 12%, rgba(232, 72, 59, 0.13), transparent 60%),
     radial-gradient(900px 600px at 70% 108%, rgba(227, 154, 31, 0.14), transparent 60%),
     radial-gradient(700px 500px at 0% 100%, rgba(15, 154, 133, 0.1), transparent 60%),
     var(--paper);
-  background-attachment: fixed;
   font-feature-settings: "ss01", "cv11";
 }
 
@@ -166,6 +192,11 @@ select {
   }
 }
 
+/* Focus mode (lib/use-focus-mode.ts): a test or game is running. */
+html[data-focus] .focus-hide {
+  display: none !important;
+}
+
 @media print {
   :root {
     --paper: #fff;
@@ -182,6 +213,9 @@ select {
   }
   body {
     background: white;
+  }
+  body::before {
+    display: none;
   }
   .glass,
   .glass-strong {
