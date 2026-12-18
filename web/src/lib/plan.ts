@@ -122,7 +122,7 @@ export function buildPlan(d: {
     {
       id: "setup",
       title: "Set up",
-      blurb: "Tell TRINETRA who you are and what you want.",
+      blurb: "Tell Emma who you are and what you want.",
       steps: [
         step({
           id: "profile",

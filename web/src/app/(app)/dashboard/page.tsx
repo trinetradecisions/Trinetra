@@ -5,7 +5,7 @@ import { Badge, ButtonLink, Card, PageHeader, RadarChart, ScoreRing, readinessAx
 import { loadStudent, recentInterviews } from "@/lib/data";
 import { LEVEL_LABEL } from "@/lib/db";
 import { createClient, getUser } from "@/lib/supabase/server";
-import { loadPlan } from "@/lib/plan";
+import { myPlan } from "@/lib/my-plan";
 import { TodayCard } from "@/components/PlanView";
 
 // Per-student page: reads the session cookie on every request, so navigation waits for the server (Cache Components).
@@ -39,7 +39,7 @@ export default async function DashboardPage() {
   const [{ profile, readiness }, interviews, plan, check] = await Promise.all([
     loadStudent(supabase, user.id),
     recentInterviews(supabase, user.id, 8),
-    loadPlan(supabase, user.id),
+    myPlan(user.id),
     supabase.from("resume_checks").select("score").eq("user_id", user.id).maybeSingle(),
   ]);
   const resumeScore = (check.data?.score as number | undefined) ?? null;

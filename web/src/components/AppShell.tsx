@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import type { PlanBrief } from "@/lib/my-plan";
+import { PlanSidebarCard, TodayStrip } from "./PlanBrief";
 import { Logo } from "./ui";
 
 type Item = { href: string; label: string; icon: ReactNode };
@@ -63,7 +65,7 @@ function Icon({ children }: { children: ReactNode }) {
 }
 
 /** Signed-in layout: sidebar on desktop, top bar + bottom tabs on phones. */
-export default function AppShell({ email, children }: { email: string | null; children: ReactNode }) {
+export default function AppShell({ email, plan = null, children }: { email: string | null; plan?: PlanBrief | null; children: ReactNode }) {
   const path = usePathname();
   const active = (href: string) => path === href || path.startsWith(`${href}/`);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -72,7 +74,7 @@ export default function AppShell({ email, children }: { email: string | null; ch
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">
       <div className="no-print sticky top-0 hidden h-dvh p-4 pr-0 lg:block">
-        <aside className="glass flex h-full flex-col rounded-[28px] px-3 py-6">
+        <aside className="glass flex h-full flex-col overflow-y-auto rounded-[28px] px-3 py-6">
           <Link href="/dashboard" className="px-3" aria-label="TRINETRA dashboard">
             <Logo />
           </Link>
@@ -98,13 +100,16 @@ export default function AppShell({ email, children }: { email: string | null; ch
               </div>
             ))}
           </nav>
-          <div className="mt-auto rounded-2xl bg-white/50 p-3 text-sm">
+          <div className="mt-auto space-y-3 pt-6">
+          {plan && <PlanSidebarCard plan={plan} current={path} />}
+          <div className="rounded-2xl bg-white/50 p-3 text-sm">
             <p className="truncate text-xs text-muted" title={email ?? ""}>
               {email}
             </p>
             <form action="/auth/signout" method="post" className="mt-2">
               <button className="text-sm font-medium text-ink/80 hover:text-brand">Sign out</button>
             </form>
+          </div>
           </div>
         </aside>
       </div>
@@ -118,7 +123,10 @@ export default function AppShell({ email, children }: { email: string | null; ch
         </form>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">
+        {plan && <TodayStrip plan={plan} current={path} />}
+        {children}
+      </main>
 
       {moreOpen && (
         <div className="no-print fixed inset-0 z-30 lg:hidden" onClick={() => setMoreOpen(false)}>
