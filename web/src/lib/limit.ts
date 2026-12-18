@@ -15,6 +15,7 @@ export const LIMITS = {
   "interview-turn": [40, 60_000],
   review: [6, 60 * 60_000],
   "dream-job": [4, 60_000],
+  "weekly-plan": [10, 10 * 60_000],
 } as const satisfies Record<string, readonly [number, number]>;
 
 const WAIT: Record<keyof typeof LIMITS, string> = {
@@ -24,6 +25,7 @@ const WAIT: Record<keyof typeof LIMITS, string> = {
   "interview-turn": "That was a lot of answers in a minute. Please slow down a little.",
   review: "Your review was refreshed several times in the last hour. Please try again later.",
   "dream-job": "Please wait a minute before adding another job.",
+  "weekly-plan": "You have rebuilt your plan several times. Please wait a few minutes.",
 };
 
 /** null if allowed (and counts the call); otherwise a 429 response to return. */

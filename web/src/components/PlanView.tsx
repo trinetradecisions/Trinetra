@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Plan, PlanStep } from "@/lib/plan";
+import { fmtDay, type Task } from "@/lib/weekly-plan";
 import { Badge, Button, ButtonLink, Card, Notice, PageHeader } from "./ui";
 
 const time = (m: number) => (m >= 120 ? `about ${Math.round(m / 60)} hours over a week` : m >= 60 ? "about an hour" : `${m} min`);
@@ -49,14 +50,15 @@ export default function PlanView({ plan }: { plan: Plan }) {
   const [error, setError] = useState("");
   const [at, setAt] = useState("19:00");
 
-  const tick = async (s: PlanStep) => {
-    setBusy(s.id);
+  const setDone = async (id: string, done: boolean) => {
+    setBusy(id);
     setError("");
-    const r = await fetch("/api/plan/tick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step: s.id, done: !s.done }) }).catch(() => null);
+    const r = await fetch("/api/plan/tick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step: id, done }) }).catch(() => null);
     setBusy(null);
     if (!r?.ok) setError("Could not save that. Please try again in a minute.");
     else router.refresh();
   };
+  const tick = (s: PlanStep) => setDone(s.id, !s.done);
 
   return (
     <div className="space-y-8">
@@ -69,7 +71,10 @@ export default function PlanView({ plan }: { plan: Plan }) {
       <TodayCard step={plan.today} done={plan.done} total={plan.total} />
       {error && <Notice tone="bad">{error}</Notice>}
 
-      <div className="space-y-2">
+      <WeeklySection plan={plan} busy={busy} setDone={setDone} />
+
+      <div className="space-y-2 pt-2">
+        <h2 className="text-lg font-semibold">Milestones</h2>
         <div className="flex justify-between text-sm">
           <span className="font-medium">Progress</span>
           <span className="text-muted">
@@ -164,5 +169,191 @@ export default function PlanView({ plan }: { plan: Plan }) {
         </form>
       </Card>
     </div>
+  );
+}
+
+const PACE: Record<string, { tone: "ok" | "warn" | "brand" | "muted"; text: string }> = {
+  ahead: { tone: "ok", text: "Ahead of plan" },
+  "on track": { tone: "ok", text: "On track" },
+  behind: { tone: "warn", text: "Behind plan" },
+  "not started": { tone: "muted", text: "Not started" },
+  finished: { tone: "brand", text: "Plan finished" },
+};
+
+const mins = (m: number) => (m >= 60 ? `${Math.round((m / 60) * 2) / 2} h` : `${m} min`);
+
+function Bar({ start, now, forecast, target }: { start: number; now: number; forecast: number; target: number }) {
+  // Positions on a 0-100 track; target marked with a tick.
+  return (
+    <div className="relative h-2 w-full rounded-full bg-ink/[0.07]" aria-hidden>
+      <div className="absolute inset-y-0 left-0 rounded-full bg-brand/25" style={{ width: `${forecast}%` }} />
+      <div className="absolute inset-y-0 left-0 rounded-full bg-brand" style={{ width: `${Math.max(now, start)}%` }} />
+      <div className="absolute -top-1 -bottom-1 w-0.5 rounded bg-ink/60" style={{ left: `${target}%` }} />
+    </div>
+  );
+}
+
+function TaskList({ tasks, v, ticked, busy, setDone }: { tasks: Task[]; v: string; ticked: Set<string>; busy: string | null; setDone: (id: string, done: boolean) => void }) {
+  return (
+    <ul className="divide-y divide-line">
+      {tasks.map((t) => {
+        const id = `wk:${v}:${t.id}`;
+        const done = ticked.has(id);
+        return (
+          <li key={t.id} className="flex flex-wrap items-start gap-3 py-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--ok)]"
+              checked={done}
+              disabled={busy === id}
+              onChange={() => setDone(id, !done)}
+              aria-label={`Mark "${t.title}" as ${done ? "not done" : "done"}`}
+            />
+            <span className="min-w-0 flex-1 basis-[calc(100%-2rem)] sm:basis-0">
+              <span className={`block text-sm font-medium ${done ? "text-muted line-through decoration-ink/30" : ""}`}>
+                {t.title}
+                {t.minutes > 0 && <span className="ml-2 text-xs font-normal text-muted">{mins(t.minutes)} this week</span>}
+              </span>
+              <span className="block text-xs leading-relaxed text-muted">{t.detail}</span>
+            </span>
+            {t.href && !done && (
+              <ButtonLink href={t.href} variant="secondary" className="ml-8 px-3.5 py-1.5 text-sm sm:ml-0">
+                Open
+              </ButtonLink>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function WeeklySection({ plan, busy, setDone }: { plan: Plan; busy: string | null; setDone: (id: string, done: boolean) => void }) {
+  const w = plan.weekly;
+  if (!w)
+    return (
+      <Card className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-[15px] font-semibold">Get a week-by-week plan</h2>
+          <p className="mt-1 max-w-xl text-sm text-muted">
+            Answer four quick questions (when your interview is, how much time you have, your level in each concept) and get a plan for every week up to
+            the interview, with a readiness forecast.
+          </p>
+        </div>
+        <ButtonLink href="/plan/setup">Build my weekly plan</ButtonLink>
+      </Card>
+    );
+  const { plan: p, progress: g } = w;
+  const ticked = new Set(w.ticked);
+  const pace = PACE[g.pace];
+  const notCovered = p.concepts.filter((c) => c.target - c.now >= 10 && c.minutes === 0);
+  return (
+    <section className="space-y-5" aria-label="Weekly plan">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card className="space-y-1">
+          <p className="text-xs text-muted">Interview</p>
+          <p className="font-display text-2xl font-medium">
+            {g.daysLeft == null ? "Date not set" : g.daysLeft > 0 ? `${g.daysLeft} day${g.daysLeft > 1 ? "s" : ""} to go` : g.daysLeft === 0 ? "Today. Good luck!" : "Done"}
+          </p>
+          <p className="text-xs text-muted">{p.interviewDate ? fmtDay(p.interviewDate) : "Planned for 6 weeks"}</p>
+        </Card>
+        <Card className="space-y-1">
+          <p className="text-xs text-muted">Readiness now</p>
+          <p className="font-display text-2xl font-medium">{g.readinessLive}%</p>
+          <p className="text-xs text-muted">
+            Forecast at the interview: <span className="font-medium text-ink">{p.readinessProjected}%</span> if you follow the plan
+          </p>
+        </Card>
+        <Card className="space-y-1">
+          <p className="text-xs text-muted">Pace</p>
+          <p className="pt-1">
+            <Badge tone={pace.tone}>{pace.text}</Badge>
+          </p>
+          <p className="text-xs text-muted">
+            {mins(g.doneMinutes)} of {mins(g.plannedMinutes)} done{g.pace === "behind" ? `; about ${mins(Math.max(0, g.expectedMinutes - g.doneMinutes))} to catch up` : ""}
+          </p>
+        </Card>
+      </div>
+
+      {p.tight && (
+        <Notice tone="warn">
+          Covering every gap needs about {p.hoursNeeded} hours a day. With {p.answers.hoursPerDay < 1 ? "30 minutes" : `${p.answers.hoursPerDay} hours`} a day, the plan does the most
+          important ones first.
+          {notCovered.length > 0 && ` Not covered in time: ${notCovered.map((c) => c.label).join(", ")}.`} More time or a later date would help.
+        </Notice>
+      )}
+
+      {g.week ? (
+        <Card className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-brand">
+                Week {g.week.n} of {p.weeks.length} · {fmtDay(g.week.start)} to {fmtDay(g.week.end)}
+              </p>
+              <h2 className="mt-0.5 text-lg font-semibold first-letter:uppercase">{g.week.focus}</h2>
+            </div>
+            <ButtonLink href="/plan/setup" variant="ghost" className="text-brand">
+              Change answers
+            </ButtonLink>
+          </div>
+          <TaskList tasks={g.week.tasks} v={p.v} ticked={ticked} busy={busy} setDone={setDone} />
+        </Card>
+      ) : (
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm">Your plan has ended. Build a new one for your next interview.</p>
+          <ButtonLink href="/plan/setup">Build a new plan</ButtonLink>
+        </Card>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
+        <Card className="space-y-4">
+          <div>
+            <h2 className="text-[15px] font-semibold">Readiness by concept</h2>
+            <p className="mt-1 text-xs text-muted">Dark: where you are now. Light: where the plan should take you. Line: the level to aim for.</p>
+          </div>
+          <ul className="space-y-3.5">
+            {g.concepts.map((c) => (
+              <li key={c.id} className="space-y-1.5">
+                <p className="flex justify-between gap-3 text-sm">
+                  <span className="first-letter:uppercase">{c.label}</span>
+                  <span className="text-xs text-muted">
+                    {c.live} → {c.projected} / {c.target}
+                  </span>
+                </p>
+                <Bar start={c.now} now={c.live} forecast={c.projected} target={c.target} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card className="space-y-3">
+          <h2 className="text-[15px] font-semibold">All weeks</h2>
+          <ol className="space-y-2">
+            {p.weeks.map((wk) => {
+              const total = wk.tasks.length;
+              const done = wk.tasks.filter((t) => ticked.has(`wk:${p.v}:${t.id}`)).length;
+              const current = g.week?.n === wk.n;
+              return (
+                <li key={wk.n}>
+                  <details className={`rounded-2xl border px-4 py-3 ${current ? "border-brand/30 bg-white" : "border-white/80 bg-white/45"}`} open={current}>
+                    <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm">
+                      <span>
+                        <span className="font-medium">Week {wk.n}</span>
+                        <span className="text-muted"> · {fmtDay(wk.start)} · </span>
+                        <span className="first-letter:uppercase">{wk.focus}</span>
+                      </span>
+                      <span className="text-xs text-muted">
+                        {done}/{total}
+                      </span>
+                    </summary>
+                    {!current && <TaskList tasks={wk.tasks} v={p.v} ticked={ticked} busy={busy} setDone={setDone} />}
+                    {current && <p className="pt-2 text-xs text-muted">This week: tasks are above.</p>}
+                  </details>
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
+      </div>
+    </section>
   );
 }

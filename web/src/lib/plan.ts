@@ -2,6 +2,7 @@ import "server-only";
 import { loadStudent, profileCompleteness } from "./data";
 import { gapFor, type DreamJob, type Gap } from "./dream-job";
 import type { createClient } from "./supabase/server";
+import { istToday, weeklyProgress, type WeeklyPlan, type WeeklyProgress } from "./weekly-plan";
 
 type Supa = Awaited<ReturnType<typeof createClient>>;
 
@@ -38,12 +39,14 @@ export interface Plan {
   total: number;
   dream: { title: string; company: string } | null;
   gap: Gap | null;
+  /** The week-by-week plan from the questionnaire, if built (null before it, or before its migration). */
+  weekly: { plan: WeeklyPlan; progress: WeeklyProgress; ticked: string[] } | null;
 }
 
 const TARGET = { resume: 70, interview: 60, interviews: 3 };
 
 export async function loadPlan(supabase: Supa, userId: string): Promise<Plan> {
-  const [student, resume, dream, check, ivs, att, ticks] = await Promise.all([
+  const [student, resume, dream, check, ivs, att, ticks, prep] = await Promise.all([
     loadStudent(supabase, userId),
     supabase.from("resumes").select("id").eq("user_id", userId).limit(1).maybeSingle(),
     // The last three tables may not exist before the dream-job migration: an error just means "none".
@@ -52,8 +55,10 @@ export async function loadPlan(supabase: Supa, userId: string): Promise<Plan> {
     supabase.from("interviews").select("overall").eq("user_id", userId).order("created_at", { ascending: false }).limit(10),
     supabase.from("aptitude_attempts").select("stage, weak_topics").eq("user_id", userId).eq("status", "completed").order("completed_at", { ascending: false }).limit(6),
     supabase.from("plan_progress").select("step").eq("user_id", userId),
+    supabase.from("prep_plans").select("plan").eq("user_id", userId).maybeSingle(),
   ]);
-  return buildPlan({
+  const ticked = new Set(((ticks.data as { step: string }[] | null) ?? []).map((t) => t.step));
+  const plan = buildPlan({
     ...student,
     hasResume: !!resume.data,
     dream: (dream.data as DreamJob | null) ?? null,
@@ -61,8 +66,34 @@ export async function loadPlan(supabase: Supa, userId: string): Promise<Plan> {
     resumeForDream: !!dream.data && check.data?.dream_job_id === (dream.data as DreamJob).id,
     interviews: ((ivs.data as { overall: number }[] | null) ?? []).map((r) => r.overall),
     weakTopics: [...new Set(((att.data as { stage: string; weak_topics: string[] }[] | null) ?? []).slice(0, 2).flatMap((a) => a.weak_topics ?? []))].slice(0, 4),
-    ticked: new Set(((ticks.data as { step: string }[] | null) ?? []).map((t) => t.step)),
+    ticked,
   });
+  const wp = (prep.data?.plan as WeeklyPlan | undefined) ?? null;
+  if (wp?.weeks?.length) {
+    const r = student.readiness;
+    const progress = weeklyProgress(wp, ticked, istToday(), {
+      "apt:quant": r?.quant ?? null,
+      "apt:logical": r?.logical ?? null,
+      "apt:verbal": r?.verbal ?? null,
+      "iv:speaking": r?.interview_avg ?? null,
+    });
+    plan.weekly = { plan: wp, progress, ticked: [...ticked].filter((s) => s.startsWith(`wk:${wp.v}:`)) };
+    // Today's step: the next unticked task of this week, once the set-up steps are done.
+    const setupOpen = plan.stages[0].steps.some((s) => !s.done);
+    const next = progress.week?.tasks.find((t) => !ticked.has(`wk:${wp.v}:${t.id}`));
+    if (next && !setupOpen)
+      plan.today = {
+        id: `wk:${wp.v}:${next.id}`,
+        title: next.title,
+        detail: next.detail,
+        href: next.href ?? "/plan",
+        cta: next.href ? "Start" : "Open my plan",
+        done: false,
+        manual: true,
+        minutes: next.minutes,
+      };
+  }
+  return plan;
 }
 
 export function buildPlan(d: {
@@ -230,5 +261,6 @@ export function buildPlan(d: {
     total: all.length,
     dream: d.dream ? { title: d.dream.analysis.title, company: d.dream.analysis.company } : null,
     gap,
+    weekly: null,
   };
 }
