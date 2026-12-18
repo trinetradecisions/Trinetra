@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { DAILY_LIMIT, DREAM_SELECT, MAX_JD, MIN_JD, analyseJd, normaliseJd } from "@/lib/dream-job";
 import { overLimit } from "@/lib/limit";
 import { MAX_RESUME_BYTES, checkPdf, extractPdfText } from "@/lib/resume";
@@ -14,6 +15,7 @@ const KEEP = 10;
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("dream-job", auth.user.id);
   const limited = overLimit(auth.user.id, "dream-job");
   if (limited) return limited;
   const { user } = auth;

@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { interviewContext } from "@/lib/data";
 import { overLimit } from "@/lib/limit";
 import { spendInterview } from "@/lib/credits";
@@ -12,6 +13,7 @@ import { createAdminClient, requireUser } from "@/lib/supabase/server";
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("interview-start", auth.user.id);
   const limited = overLimit(auth.user.id, "interview-start");
   if (limited) return limited;
   // With payments on, each interview uses one credit (a quick restart after a dropped interview reuses it).

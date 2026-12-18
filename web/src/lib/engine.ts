@@ -494,7 +494,8 @@ Candidate said: ${t.answer || "(no answer)"}${codeForPrompt(t.code)}
 Metrics: ${metrics[i]?.words ?? 0} words, ${metrics[i]?.wpm ?? "n/a"} wpm${d ? `, ${d.fillers} fillers, ${d.restarts} restarts, ${d.long_pauses} long pauses, unclear: ${d.unclear_words.join(", ") || "none"}; delivery note: ${d.note}` : ""}`;
           })
           .join("\n\n")}`,
-        { tier: "smart", temperature: 0.3 },
+        // Flash-Lite with some thinking: about ₹0.7 a report instead of about ₹4 on Flash (owner, 2026-12-18).
+        { tier: "plan", thinking: "low", timeoutMs: 45_000, temperature: 0.3 },
       );
       provider = "gemini";
     } catch (e) {

@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { reviewInput } from "@/lib/data";
 import { overLimit } from "@/lib/limit";
 import type { ReviewRow } from "@/lib/db";
@@ -12,6 +13,7 @@ import { createAdminClient, requireUser } from "@/lib/supabase/server";
 export async function POST() {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("review", auth.user.id);
   const limited = overLimit(auth.user.id, "review");
   if (limited) return limited;
   const { user, supabase } = auth;

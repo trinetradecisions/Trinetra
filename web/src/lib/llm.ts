@@ -6,6 +6,7 @@
  * Without GEMINI_API_KEY the app runs in offline mode (callers catch the thrown error).
  */
 import "server-only";
+import { recordGemini, recordVoice } from "./meter";
 import { DEFAULT_VOICE } from "./voices";
 
 export type Provider = "gemini" | "offline";
@@ -45,14 +46,43 @@ interface JsonOptions {
   hedgeMs?: number;
   /** Give up after this many ms in total (callers fall back to offline logic). */
   deadlineMs?: number;
+  /** Thinking effort (default: low on the smart tier, minimal otherwise). */
+  thinking?: "minimal" | "low";
+  /** Per-model time limit in ms (default: the tier's). */
+  timeoutMs?: number;
 }
 
-async function post(model: string, key: string, body: unknown, think: boolean, tier: Tier, signal?: AbortSignal) {
+interface CallCfg {
+  thinking: "minimal" | "low";
+  timeoutMs: number;
+}
+
+type GeminiReply = {
+  candidates?: { content?: { parts?: { text?: string }[] } }[];
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    thoughtsTokenCount?: number;
+    promptTokensDetails?: { modality?: string; tokenCount?: number }[];
+  };
+};
+
+/** Count what a reply cost (the meter adds it to the request's total). */
+function meterReply(model: string, data: GeminiReply) {
+  const u = data.usageMetadata;
+  if (!u) return;
+  const audio = (u.promptTokensDetails ?? []).filter((d) => d.modality === "AUDIO").reduce((s, d) => s + (d.tokenCount ?? 0), 0);
+  recordGemini(model, {
+    input: Math.max(0, (u.promptTokenCount ?? 0) - audio),
+    audio,
+    output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
+  });
+}
+
+async function post(model: string, key: string, body: unknown, think: boolean, cfg: CallCfg, signal?: AbortSignal) {
   const b = body as { generationConfig: Record<string, unknown> };
-  const generationConfig = think
-    ? { ...b.generationConfig, thinkingConfig: { thinkingLevel: tier === "smart" ? "low" : "minimal" } }
-    : b.generationConfig;
-  const timeout = AbortSignal.timeout(TIMEOUT_MS[tier]);
+  const generationConfig = think ? { ...b.generationConfig, thinkingConfig: { thinkingLevel: cfg.thinking } } : b.generationConfig;
+  const timeout = AbortSignal.timeout(cfg.timeoutMs);
   return fetch(`${API}/${model}:generateContent`, {
     method: "POST",
     signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
@@ -62,14 +92,14 @@ async function post(model: string, key: string, body: unknown, think: boolean, t
 }
 
 /** One model, one try. Resolves with the reply text; throws (and cools the model down) on failure. */
-async function tryModel(model: string, key: string, body: unknown, tier: Tier, signal?: AbortSignal): Promise<string> {
+async function tryModel(model: string, key: string, body: unknown, cfg: CallCfg, signal?: AbortSignal): Promise<string> {
   let res: Response;
   try {
-    res = await post(model, key, body, true, tier, signal);
+    res = await post(model, key, body, true, cfg, signal);
     if (res.status === 400) {
       const txt = await res.text();
       if (!/thinking/i.test(txt)) throw new Error(`${model} 400: ${txt.slice(0, 200)}`);
-      res = await post(model, key, body, false, tier, signal);
+      res = await post(model, key, body, false, cfg, signal);
     }
   } catch (e) {
     if (signal?.aborted) throw new Error(`${model}: cancelled`);
@@ -83,7 +113,8 @@ async function tryModel(model: string, key: string, body: unknown, tier: Tier, s
     if ([404, 429, 500, 503, 504].includes(res.status)) coolDown.set(model, Date.now() + (res.status === 404 ? 3_600_000 : 60_000));
     throw new Error(msg);
   }
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const data = (await res.json()) as GeminiReply;
+  meterReply(model, data);
   return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
 }
 
@@ -115,6 +146,7 @@ export async function generateJson<T>(system: string, user: string, opts: JsonOp
   const hedgeEnv = process.env.GEMINI_HEDGE;
   const hedge = hedgeEnv === "none" || (hedgeEnv === "off" && tier !== "fast") ? undefined : (opts.hedgeMs ?? HEDGE_MS[tier]);
   const stop = new AbortController();
+  const cfg: CallCfg = { thinking: opts.thinking ?? (tier === "smart" ? "low" : "minimal"), timeoutMs: opts.timeoutMs ?? TIMEOUT_MS[tier] };
 
   const result = await new Promise<{ value: T } | null>((resolve) => {
     let running = 0;
@@ -125,7 +157,7 @@ export async function generateJson<T>(system: string, user: string, opts: JsonOp
       if (!model || done) return false;
       tried.push(model);
       running++;
-      tryModel(model, key, body, tier, stop.signal).then(
+      tryModel(model, key, body, cfg, stop.signal).then(
         (t) => {
           if (done) return;
           let value: T;
@@ -217,7 +249,9 @@ export async function streamSpeech(text: string): Promise<ReadableStream<Uint8Ar
   let lastErr = "no voice provider configured";
   for (const p of ready.length ? ready : order) {
     try {
-      return p === "sarvam" ? await sarvamSpeech(text) : await geminiSpeech(text);
+      const stream = p === "sarvam" ? await sarvamSpeech(text) : await geminiSpeech(text);
+      if (p === "sarvam") recordVoice(text.length);
+      return stream;
     } catch (e) {
       lastErr = (e as Error).message;
       // Out of quota / rate limited: stop trying this provider for a while.

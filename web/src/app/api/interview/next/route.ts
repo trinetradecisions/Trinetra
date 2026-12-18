@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { requireUser } from "@/lib/supabase/server";
 import { overLimit } from "@/lib/limit";
 import { nextTurn } from "@/lib/engine";
@@ -6,6 +7,7 @@ import { readNotes, readProfile, readTurn } from "@/lib/validate";
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("interview-turn", auth.user.id);
   const limited = overLimit(auth.user.id, "interview-turn");
   if (limited) return limited;
   const body = await req.json().catch(() => ({}));

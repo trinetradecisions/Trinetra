@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { completeInterview } from "@/lib/credits";
 import { interviewContext } from "@/lib/data";
 import { overLimit } from "@/lib/limit";
@@ -14,6 +15,7 @@ import { readTurn } from "@/lib/validate";
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("interview-report", auth.user.id);
   const limited = overLimit(auth.user.id, "interview-report");
   if (limited) return limited;
   const { user, supabase } = auth;

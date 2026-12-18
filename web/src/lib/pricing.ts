@@ -32,8 +32,8 @@ export const PRODUCTS: Product[] = [
   { id: "pack-3", name: "Starter", price: 99, interviews: 3, days: 180, kind: "pack", blurb: "3 voice mock interviews. Use them within 6 months." },
   { id: "pack-5", name: "Placement", price: 149, interviews: 5, days: 180, kind: "pack", blurb: "5 voice mock interviews. Use them within 6 months.", highlight: true },
   { id: "pack-10", name: "Season", price: 249, interviews: 10, days: 180, kind: "pack", blurb: "10 voice mock interviews. Use them within 6 months." },
-  { id: "pass-30", name: "Monthly pass", price: 299, interviews: 15, days: 30, kind: "pass", blurb: "Up to 15 voice interviews in 30 days, for the final push. No auto-renewal." },
-  { id: "pass-90", name: "3-month pass", price: 599, interviews: 30, days: 90, kind: "pass", blurb: "Up to 30 voice interviews over 3 months of placement season. No auto-renewal." },
+  { id: "pass-30", name: "Monthly pass", price: 299, interviews: 10, days: 30, kind: "pass", blurb: "Up to 10 voice interviews in 30 days, for the final push. No auto-renewal." },
+  { id: "pass-90", name: "3-month pass", price: 599, interviews: 20, days: 90, kind: "pass", blurb: "Up to 20 voice interviews over 3 months of placement season. No auto-renewal." },
 ];
 
 export const productById = (id: string) => PRODUCTS.find((p) => p.id === id) ?? null;
@@ -43,8 +43,17 @@ export const FREE_INTERVIEWS = 2;
 
 /** Cost assumptions behind the prices (owner can change these). */
 export const COSTS = {
-  /** One 15-minute voice interview: Gemini (paid tier) + Sarvam voice + wasted prefetches. Measured ₹3-5; ₹6 to be safe. */
-  perInterview: 6,
+  /**
+   * One 15-minute voice interview, GST included (estimate of 2026-12-18; replace with the measured figure from the
+   * ops console's cost card once real interviews have run):
+   *   Emma's voice: about 2,800 characters at Sarvam's ₹2 per 1,000 (pay as you go)  ≈ ₹6.6
+   *   Gemini Flash-Lite: interview plan and about 12 replies ≈ ₹2.1, listening to about 12 answers ≈ ₹1.5,
+   *   the report ≈ ₹0.8, hedging and retries ≈ ₹0.6                                     ≈ ₹5.0
+   * ₹12 leaves a little room. On Sarvam's Business rate (₹1.60) the voice is ≈ ₹5.3 and an interview ≈ ₹10.3.
+   */
+  perInterview: 12,
+  /** The same with Sarvam's Business plan rate (₹1.60 per 1,000 characters; ₹1,99,999 a month prepaid). */
+  perInterviewBusinessVoice: 10.5,
   /** Razorpay: 2% + 18% GST on the fee. */
   gateway: 0.0236,
   /** Marketing budget as a share of revenue (owner: 15-20%; the top of the range). */
@@ -59,9 +68,9 @@ export const COSTS = {
 };
 
 /** Profit on one sale if the student uses every interview (the worst case for us). */
-export function margin(p: Product, gstRegistered = false) {
+export function margin(p: Product, gstRegistered = false, per = COSTS.perInterview) {
   const net = gstRegistered ? p.price / (1 + COSTS.gst) : p.price;
-  const cost = p.interviews * COSTS.perInterview + p.price * COSTS.gateway + p.price * COSTS.marketing + COSTS.fixedPerSale + (p.kind === "pass" ? COSTS.fixedPerExtraPassMonth * (Math.ceil(p.days / 30) - 1) : 0);
+  const cost = p.interviews * per + p.price * COSTS.gateway + p.price * COSTS.marketing + COSTS.fixedPerSale + (p.kind === "pass" ? COSTS.fixedPerExtraPassMonth * (Math.ceil(p.days / 30) - 1) : 0);
   const profit = net - cost;
   return { net: Math.round(net), cost: Math.round(cost), profit: Math.round(profit), share: profit / p.price };
 }

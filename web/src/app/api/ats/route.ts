@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { MAX_JD, MAX_ROLES, runAts } from "@/lib/ats";
 import { overLimit } from "@/lib/limit";
 import { reviewInput } from "@/lib/data";
@@ -16,6 +17,7 @@ import { createAdminClient, requireUser } from "@/lib/supabase/server";
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("resume-check", auth.user.id);
   const limited = overLimit(auth.user.id, "ats");
   if (limited) return limited;
   const { user, supabase } = auth;

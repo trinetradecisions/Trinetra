@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { activeProvider } from "@/lib/llm";
 import { MAX_RESUME_BYTES, checkPdf, parseResumePdf } from "@/lib/resume";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
@@ -13,6 +14,7 @@ import { createAdminClient, requireUser } from "@/lib/supabase/server";
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("resume-parse", auth.user.id);
   const { user, supabase } = auth;
 
   let file: File | null = null;

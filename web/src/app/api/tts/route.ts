@@ -1,3 +1,4 @@
+import { meter } from "@/lib/meter";
 import { requireUser } from "@/lib/supabase/server";
 import { streamSpeech } from "@/lib/llm";
 
@@ -5,6 +6,7 @@ import { streamSpeech } from "@/lib/llm";
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  meter("voice", auth.user.id);
   const body = await req.json().catch(() => ({}));
   const text = typeof body.text === "string" ? body.text.trim().slice(0, 600) : "";
   if (!text) return Response.json({ error: "no text" }, { status: 400 });

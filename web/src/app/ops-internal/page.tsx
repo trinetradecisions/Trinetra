@@ -1,5 +1,6 @@
 import AutoRefresh from "@/components/admin/AutoRefresh";
 import { DailyBars, tint } from "@/components/admin/charts";
+import CostCard from "@/components/admin/CostCard";
 import { Badge, Card, Notice } from "@/components/ui";
 import { FLAG_LABEL, bankCoverage, bankRows, getAdmin, loadAnalytics, type ItemFlag } from "@/lib/admin";
 
@@ -95,6 +96,9 @@ export default async function OpsConsole({ searchParams }: PageProps<"/ops-inter
         <Tile label="Voice interviews" value={t.interviews} />
         <Tile label="Reviews written" value={t.reviews} />
       </section>
+
+      {/* ── What the AI services cost (cost meter) */}
+      <CostCard supabase={admin.supabase} days={days} />
 
       {/* ── Daily trends: one measure per chart (no dual axes) */}
       <section className="space-y-3">
