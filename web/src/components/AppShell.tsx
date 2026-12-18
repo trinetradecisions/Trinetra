@@ -17,6 +17,7 @@ const I = {
   review: <path d="M4 5h16v11H8l-4 4zM8 9h8M8 12h5" />,
   reports: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
   profile: <path d="M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0" />,
+  billing: <path d="M3 7h18v10H3zM3 11h18M7 15h3" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
 };
 
@@ -44,6 +45,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
       { href: "/review", label: "Review", icon: I.review },
       { href: "/reports", label: "Reports", icon: I.reports },
       { href: "/profile", label: "Profile", icon: I.profile },
+      { href: "/billing", label: "Plans", icon: I.billing },
     ],
   },
 ];

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import InterviewRoom from "@/components/InterviewRoom";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
+import { balance } from "@/lib/credits";
 import { interviewContext } from "@/lib/data";
 import { activeDreamJob } from "@/lib/dream-job";
 import { createClient, getUser } from "@/lib/supabase/server";
@@ -16,7 +17,11 @@ export default async function InterviewPage(props: PageProps<"/interview">) {
   if (!user) redirect("/login");
   const supabase = await createClient();
   const { for: target } = await props.searchParams;
-  const [ctx, job] = await Promise.all([interviewContext(supabase, user.id), target === "dream" ? activeDreamJob(supabase, user.id) : null]);
+  const [ctx, job, credits] = await Promise.all([
+    interviewContext(supabase, user.id),
+    target === "dream" ? activeDreamJob(supabase, user.id) : null,
+    balance(supabase, user.id),
+  ]);
 
   if (!ctx.row?.full_name || !ctx.row.target_role)
     return (
@@ -31,8 +36,23 @@ export default async function InterviewPage(props: PageProps<"/interview">) {
       </div>
     );
 
+  if (credits.enabled && credits.left <= 0)
+    return (
+      <div className="space-y-6">
+        <PageHeader eyebrow="Voice mock interview" title="You have used all your interviews" />
+        <Card className="max-w-xl space-y-4">
+          <p className="text-muted">
+            Your tests, plan, dream job and resume check stay free. Voice interviews with Emma need a pack or a pass: from ₹49 for one interview, with no
+            auto-renewal.
+          </p>
+          <ButtonLink href="/billing">See plans</ButtonLink>
+        </Card>
+      </div>
+    );
+
   return (
     <InterviewRoom
+      creditsLeft={credits.enabled ? credits.left : null}
       profile={ctx.profile}
       past={ctx.past}
       level={ctx.tune.level}

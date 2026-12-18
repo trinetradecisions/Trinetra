@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AccountData from "@/components/AccountData";
 import { redirect } from "next/navigation";
 import ProfileEditor from "@/components/ProfileEditor";
 import { loadStudent } from "@/lib/data";
@@ -20,12 +21,15 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
   ]);
   const sp = await searchParams;
   return (
-    <ProfileEditor
-      userId={user.id}
-      initialProfile={profile}
-      initialExperiences={experiences}
-      lastResume={(resume.data as ResumeRow | null) ?? null}
-      welcome={sp.welcome === "1"}
-    />
+    <div className="space-y-8">
+      <ProfileEditor
+        userId={user.id}
+        initialProfile={profile}
+        initialExperiences={experiences}
+        lastResume={(resume.data as ResumeRow | null) ?? null}
+        welcome={sp.welcome === "1"}
+      />
+      <AccountData />
+    </div>
   );
 }

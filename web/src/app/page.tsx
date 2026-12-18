@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { SiteFooter, SiteHeader } from "@/components/PublicShell";
 import JsonLd from "@/components/JsonLd";
-import { Badge, ButtonLink, Logo, RadarChart } from "@/components/ui";
+import { Badge, ButtonLink, RadarChart } from "@/components/ui";
 import { STREAM_LABEL, TRACK_LABEL, TRACKS } from "@/lib/db";
 import { ORGANIZATION, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -48,6 +49,10 @@ const FAQ = [
     a: "Yes. Your diagnostic score sets the interview level (Foundation, Standard or Stretch). After a few interviews, your interview scores count more.",
   },
   {
+    q: "Is it free?",
+    a: "The diagnostic, game round, dream-job skill gap, weekly plan, resume check and 2 voice mock interviews are free. More voice interviews come in one-time packs from ₹49, with no subscription or auto-debit.",
+  },
+  {
     q: "Is my resume safe?",
     a: "Your PDF is stored in a private bucket that only your account can read. Every table is protected by row-level security, and scores are written only by the server.",
   },
@@ -89,22 +94,7 @@ export default function Landing() {
         }}
       />
 
-      <header className="sticky top-3 z-30 mx-auto mt-3 max-w-6xl px-4">
-        <div className="glass-strong flex items-center justify-between rounded-full py-2 pr-2 pl-5">
-          <Link href="/" aria-label={`${SITE_NAME} home`}>
-            <Logo />
-          </Link>
-          <nav aria-label="Main" className="flex items-center gap-1 text-sm">
-            <Link href="/placement-test" className="hidden rounded-full px-4 py-2 font-medium text-muted hover:text-ink sm:inline-block">
-              The test
-            </Link>
-            <Link href="/login" className="rounded-full px-4 py-2 font-medium text-muted hover:text-ink">
-              Sign in
-            </Link>
-            <ButtonLink href="/login?mode=signup">Start free</ButtonLink>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto max-w-6xl px-5">
         {/* Hero: the lens is the one bold moment on the page. */}
@@ -125,7 +115,7 @@ export default function Landing() {
                 See what&apos;s in the test
               </ButtonLink>
             </div>
-            <p className="mt-5 text-sm text-muted">Free while in beta. Engineering, business, commerce, arts and science.</p>
+            <p className="mt-5 text-sm text-muted">Free to start: the full diagnostic, your plan and 2 voice interviews. Engineering, business, commerce, arts and science.</p>
           </div>
 
           <div className="lens-open relative mx-auto w-full max-w-[480px]">
@@ -290,18 +280,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 pt-4 pb-10 text-sm text-muted sm:flex-row">
-        <Logo />
-        <nav aria-label="Footer" className="flex gap-5">
-          <Link href="/placement-test" className="hover:text-ink">
-            About the test
-          </Link>
-          <Link href="/login" className="hover:text-ink">
-            Sign in
-          </Link>
-        </nav>
-        <p>A practice tool: scores are guidance, not a hiring decision.</p>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Orb, { type OrbMode } from "./Orb";
-import { Badge, Button, Card, Logo } from "./ui";
+import { Badge, Button, ButtonLink, Card, Logo } from "./ui";
 import { LEVEL_LABEL } from "@/lib/db";
 import { AudioEngine, Transcriber, blobToBase64, recognitionSupported } from "@/lib/audio";
 import { INTERVIEWER, LETS_START, greetingFor } from "@/lib/greeting";
@@ -78,7 +78,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) {
     const j = (await r.json().catch(() => ({}))) as { error?: string };
-    throw new HttpError(r.status, r.status === 429 && j.error ? j.error : `${url} ${r.status}`);
+    throw new HttpError(r.status, (r.status === 429 || r.status === 402) && j.error ? j.error : `${url} ${r.status}`);
   }
   return (await r.json()) as T;
 }
@@ -136,6 +136,7 @@ export default function Interview({
   level,
   focus,
   dreamJob = null,
+  creditsLeft = null,
   onDone,
   onQuit,
 }: {
@@ -144,10 +145,12 @@ export default function Interview({
   level: 1 | 2 | 3;
   focus: string[];
   dreamJob?: { title: string; company: string } | null;
+  creditsLeft?: number | null;
   onDone: (d: InterviewDone) => void;
   onQuit: () => void;
 }) {
   const [phase, setPhaseState] = useState<Phase>("ready");
+  const [needCredits, setNeedCredits] = useState(false);
   const [caption, setCaption] = useState("");
   const [live, setLive] = useState("");
   const [progress, setProgress] = useState({ i: 0, n: 0 });
@@ -771,7 +774,8 @@ export default function Interview({
       await loop();
     } catch (err) {
       if (stopped.current) return;
-      setErrorMsg(err instanceof HttpError && err.status === 429 ? err.message : "Could not start the interview. Check your internet connection and try again.");
+      setErrorMsg(err instanceof HttpError && (err.status === 429 || err.status === 402) ? err.message : "Could not start the interview. Check your internet connection and try again.");
+      setNeedCredits(err instanceof HttpError && err.status === 402);
       setPhase("error");
     }
   };
@@ -839,6 +843,15 @@ export default function Interview({
                 <span className="text-right font-medium">
                   {dreamJob.title}
                   {dreamJob.company ? ` at ${dreamJob.company}` : ""}
+                </span>
+              </div>
+            )}
+            {creditsLeft != null && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted">Interviews left</span>
+                <span>
+                  {creditsLeft}
+                  <span className="text-muted"> · this one uses 1</span>
                 </span>
               </div>
             )}
@@ -929,6 +942,7 @@ export default function Interview({
             <p className="font-medium text-bad">{errorMsg}</p>
             <div className="mt-4 flex justify-center gap-3">
               {answered > 0 && <Button onClick={() => void finishInterview()}>Try scoring again</Button>}
+              {needCredits && <ButtonLink href="/billing">Get more interviews</ButtonLink>}
               <Button variant="secondary" onClick={onQuit}>
                 Back
               </Button>

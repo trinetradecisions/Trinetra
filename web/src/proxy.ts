@@ -4,7 +4,7 @@ import { INTERNAL_ADMIN, adminPath, isAdminClaims } from "@/lib/admin-path";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseConfigured } from "@/lib/supabase/env";
 
 /** Pages that need a signed-in student. API routes check the user themselves (see requireUser). */
-const PROTECTED = ["/dashboard", "/profile", "/aptitude", "/interview", "/reports", "/review", "/resume-check", "/plan", "/dream-job"];
+const PROTECTED = ["/dashboard", "/profile", "/aptitude", "/interview", "/reports", "/review", "/resume-check", "/plan", "/dream-job", "/billing"];
 
 /**
  * Runs before each page: refreshes the Supabase session cookie and sends signed-out visitors of app pages to /login.

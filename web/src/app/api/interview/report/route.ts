@@ -1,3 +1,4 @@
+import { completeInterview } from "@/lib/credits";
 import { interviewContext } from "@/lib/data";
 import { overLimit } from "@/lib/limit";
 import { buildReport } from "@/lib/engine";
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
   const report = await buildReport(ctx.profile, turns, metrics);
 
   const admin = createAdminClient();
+  await completeInterview(admin, user.id);
   const plan = Array.isArray(body.plan) ? (body.plan as unknown[]).slice(0, 12) : null;
   const { data, error } = await admin
     .from("interviews")
