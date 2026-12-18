@@ -1,6 +1,7 @@
 import { overLimit } from "@/lib/limit";
 import { prepInputs } from "@/lib/prep";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
+import { parkedVersions } from "@/lib/tracks";
 import { buildWeeklyPlan, cleanAnswers, istToday } from "@/lib/weekly-plan";
 
 /**
@@ -40,7 +41,9 @@ export async function POST(req: Request) {
     console.error("[weekly-plan] save failed:", error.message);
     return Response.json({ error: "Could not save your plan. Please try again." }, { status: 500 });
   }
-  // Ticks of older plan versions no longer count; clear them.
-  await admin.from("plan_progress").delete().eq("user_id", auth.user.id).like("step", "wk:%").not("step", "like", `wk:${plan.v}:%`);
+  // Ticks of older plan versions no longer count; clear them (but keep the ticks of the other target jobs' plans).
+  let stale = admin.from("plan_progress").delete().eq("user_id", auth.user.id).like("step", "wk:%").not("step", "like", `wk:${plan.v}:%`);
+  for (const v of await parkedVersions(admin, auth.user.id)) stale = stale.not("step", "like", `wk:${v}:%`);
+  await stale;
   return Response.json({ plan });
 }

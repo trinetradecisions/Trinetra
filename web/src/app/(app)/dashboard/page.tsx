@@ -5,7 +5,8 @@ import { Badge, ButtonLink, Card, PageHeader, RadarChart, ScoreRing, readinessAx
 import { loadStudent, recentInterviews } from "@/lib/data";
 import { LEVEL_LABEL } from "@/lib/db";
 import { createClient, getUser } from "@/lib/supabase/server";
-import { myPlan } from "@/lib/my-plan";
+import TrackSwitcher from "@/components/TrackSwitcher";
+import { myPlan, myTracks } from "@/lib/my-plan";
 import { TodayCard } from "@/components/PlanView";
 
 // Per-student page: reads the session cookie on every request, so navigation waits for the server (Cache Components).
@@ -36,11 +37,12 @@ export default async function DashboardPage() {
   const user = await getUser();
   if (!user) redirect("/login");
   const supabase = await createClient();
-  const [{ profile, readiness }, interviews, plan, check] = await Promise.all([
+  const [{ profile, readiness }, interviews, plan, check, tracks] = await Promise.all([
     loadStudent(supabase, user.id),
     recentInterviews(supabase, user.id, 8),
     myPlan(user.id),
     supabase.from("resume_checks").select("score").eq("user_id", user.id).maybeSingle(),
+    myTracks(user.id),
   ]);
   const resumeScore = (check.data?.score as number | undefined) ?? null;
   const first = profile?.full_name?.split(" ")[0] || "there";
@@ -60,6 +62,8 @@ export default async function DashboardPage() {
       >
         {profile?.target_role ? `Preparing for ${profile.target_role}${profile.company_type !== "any" ? ` at ${profile.company_type} companies` : ""}.` : "Your placement readiness at a glance."}
       </PageHeader>
+
+      {tracks.length > 0 && <TrackSwitcher tracks={tracks} />}
 
       <TodayCard step={plan.today} done={plan.done} total={plan.total} />
 

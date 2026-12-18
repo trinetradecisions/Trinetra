@@ -13,6 +13,9 @@ interface Saved {
   is_active: boolean;
 }
 
+/** Target jobs a student can prepare for at once (lib/tracks.ts MAX_TARGETS). */
+const MAX_TARGETS = 3;
+
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 /** Dream job: paste or upload a JD, then the gap report and what to do next. */
@@ -22,14 +25,17 @@ export default function DreamJobView({
   gap,
   saved,
   targetRole,
+  startAdding = false,
 }: {
   available: boolean;
   active: DreamJob | null;
   gap: Gap | null;
   saved: Saved[];
   targetRole: string;
+  /** Opened from "+ Add a target job". */
+  startAdding?: boolean;
 }) {
-  const [adding, setAdding] = useState(!active);
+  const [adding, setAdding] = useState(!active || (startAdding && saved.length < MAX_TARGETS));
   if (adding || !active || !gap) return <AddJob available={available} canCancel={!!active} onCancel={() => setAdding(false)} targetRole={targetRole} />;
   return <Report job={active} gap={gap} saved={saved} onAdd={() => setAdding(true)} />;
 }
@@ -78,13 +84,14 @@ function AddJob({ available, canCancel, onCancel, targetRole }: { available: boo
         action={
           canCancel ? (
             <Button variant="secondary" onClick={onCancel}>
-              Back to my dream job
+              Back to my target job
             </Button>
           ) : undefined
         }
       >
         Paste a job description from a campus drive, Naukri, LinkedIn or a company site. We read it, compare it with your profile, and turn the
-        gap into your plan, a resume check and a mock interview for that job.
+        gap into your plan, a resume check and a mock interview for that job. Targeting more than one role? Add up to {MAX_TARGETS} jobs:
+        each gets its own plan and progress, and you switch between them in one tap.
       </PageHeader>
       {!available && <Notice tone="warn">Dream jobs are being set up and will open shortly.</Notice>}
       <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -155,9 +162,11 @@ function Report({ job, gap, saved, onAdd }: { job: DreamJob; gap: Gap; saved: Sa
         action={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/plan">See my plan</ButtonLink>
-            <Button variant="secondary" onClick={onAdd}>
-              Add another job
-            </Button>
+            {saved.length < MAX_TARGETS && (
+              <Button variant="secondary" onClick={onAdd}>
+                Add a target job ({saved.length} of {MAX_TARGETS})
+              </Button>
+            )}
           </div>
         }
       >
@@ -292,9 +301,17 @@ function Report({ job, gap, saved, onAdd }: { job: DreamJob; gap: Gap; saved: Sa
         <p className="mt-3 whitespace-pre-wrap text-sm text-muted">{job.jd_text}</p>
       </details>
 
-      {saved.length > 1 && (
+      {saved.length > 0 && (
         <Card className="space-y-3">
-          <h2 className="text-sm font-semibold">Your saved jobs</h2>
+          <div>
+            <h2 className="text-sm font-semibold">
+              Your target jobs ({saved.length} of {MAX_TARGETS})
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Each job is a separate track with its own weekly plan, interview date and ticked tasks. Switching changes your plan, resume check and mock
+              interviews to that job; your progress on the others is kept.
+            </p>
+          </div>
           <ul className="divide-y divide-line">
             {saved.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
@@ -306,13 +323,16 @@ function Report({ job, gap, saved, onAdd }: { job: DreamJob; gap: Gap; saved: Sa
                 </span>
                 <span className="flex gap-2">
                   {s.is_active ? (
-                    <Badge tone="ok">Active</Badge>
+                    <Badge tone="ok">Working on this</Badge>
                   ) : (
                     <Button variant="secondary" className="px-3 py-1.5" disabled={!!busy} onClick={() => act("/api/dream-job/activate", s.id)}>
-                      {busy === s.id ? "Switching…" : "Make active"}
+                      {busy === s.id ? "Switching…" : "Switch to this job"}
                     </Button>
                   )}
-                  <Button variant="ghost" className="px-3 py-1.5" disabled={!!busy} onClick={() => act("/api/dream-job/remove", s.id)}>
+                  <Button variant="ghost" className="px-3 py-1.5" disabled={!!busy} onClick={() => {
+                      if (window.confirm(`Remove ${s.title}? Its plan and progress for this job are deleted too.`)) void act("/api/dream-job/remove", s.id);
+                    }}
+                  >
                     Remove
                   </Button>
                 </span>

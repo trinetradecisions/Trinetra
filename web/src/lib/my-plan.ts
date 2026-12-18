@@ -6,6 +6,28 @@ import { createClient } from "./supabase/server";
 /** The signed-in student's plan, loaded once per request (the layout, the dashboard and /plan share it). */
 export const myPlan = cache(async (userId: string): Promise<Plan> => loadPlan(await createClient(), userId));
 
+/** The student's target jobs (up to 3, newest first), each a separate track; the active one is the current track. */
+export interface Track {
+  id: string;
+  title: string;
+  company: string;
+  active: boolean;
+}
+export const myTracks = cache(async (userId: string): Promise<Track[]> => {
+  const { data } = await (await createClient())
+    .from("dream_jobs")
+    .select("id, title, company, is_active")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  return ((data as { id: string; title: string; company: string; is_active: boolean }[] | null) ?? []).map((j) => ({
+    id: j.id,
+    title: j.title,
+    company: j.company,
+    active: j.is_active,
+  }));
+});
+
 /** What every page shows of the plan (AppShell): small, so it is cheap to send with each page. */
 export interface PlanBrief {
   today: { title: string; href: string; cta: string; minutes: number } | null;

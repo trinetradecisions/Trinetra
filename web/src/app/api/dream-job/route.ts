@@ -3,13 +3,12 @@ import { DAILY_LIMIT, DREAM_SELECT, MAX_JD, MIN_JD, analyseJd, normaliseJd } fro
 import { overLimit } from "@/lib/limit";
 import { MAX_RESUME_BYTES, checkPdf, extractPdfText } from "@/lib/resume";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
-
-/** Saved dream jobs per student; older ones are removed. */
-const KEEP = 10;
+import { MAX_TARGETS, parkPlan } from "@/lib/tracks";
 
 /**
  * Add a dream job. Multipart form: jd (pasted text) or file (a PDF of the JD), plus optional title and company.
  * The JD is read once (reused if another student pasted the same JD recently), saved, and made the active dream job.
+ * A student prepares for at most MAX_TARGETS jobs; the plan of the job they leave is parked (lib/tracks.ts).
  * Returns { job }.
  */
 export async function POST(req: Request) {
@@ -60,11 +59,19 @@ export async function POST(req: Request) {
   }
   if ((count ?? 0) >= DAILY_LIMIT)
     return Response.json({ error: `You have added ${DAILY_LIMIT} job descriptions today. Please come back tomorrow.` }, { status: 429 });
+  const { count: targets } = await admin.from("dream_jobs").select("id", { count: "exact", head: true }).eq("user_id", user.id);
+  if ((targets ?? 0) >= MAX_TARGETS)
+    return Response.json(
+      { error: `You are preparing for ${MAX_TARGETS} jobs already. Remove one on the Dream job page to add another.`, full: true },
+      { status: 409 },
+    );
 
   const t0 = Date.now();
   const { analysis, provider, hash, reused } = await analyseJd(admin, jd, title, company);
   console.info(`[dream-job] ${reused ? "reused" : provider} reading in ${Date.now() - t0} ms`);
 
+  // The new job starts its own track: park the current plan under its job first (it comes back on switching back).
+  const parked = await parkPlan(admin, user.id);
   // One active dream job: switch the old one off first (a unique index enforces it).
   await admin.from("dream_jobs").update({ is_active: false }).eq("user_id", user.id).eq("is_active", true);
   const { data, error } = await admin
@@ -77,9 +84,8 @@ export async function POST(req: Request) {
     return Response.json({ error: "Could not save this job. Please try again." }, { status: 500 });
   }
 
-  // Keep the latest few.
-  const { data: old } = await admin.from("dream_jobs").select("id").eq("user_id", user.id).order("created_at", { ascending: false }).range(KEEP, KEEP + 50);
-  if (old?.length) await admin.from("dream_jobs").delete().in("id", old.map((o) => o.id as string));
+  // A fresh track: the student builds this job's plan from the questionnaire.
+  if (parked) await admin.from("prep_plans").delete().eq("user_id", user.id);
 
   return Response.json({ job: data });
 }

@@ -10,7 +10,8 @@ export const instant = false;
 
 export const metadata: Metadata = { title: "Dream job" };
 
-export default async function DreamJobPage() {
+export default async function DreamJobPage({ searchParams }: PageProps<"/dream-job">) {
+  const add = (await searchParams).add === "1";
   const user = await getUser();
   if (!user) redirect("/login");
   const supabase = await createClient();
@@ -31,6 +32,7 @@ export default async function DreamJobPage() {
       gap={gap}
       saved={list.map((j) => ({ id: j.id, title: j.title, company: j.company, created_at: j.created_at, is_active: j.is_active }))}
       targetRole={student.profile?.target_role ?? ""}
+      startAdding={add}
     />
   );
 }

@@ -17,6 +17,7 @@ export async function GET() {
     ["resume_checks", own("resume_checks")],
     ["dream_jobs", own("dream_jobs")],
     ["prep_plans", own("prep_plans")],
+    ["track_plans", own("track_plans")],
     ["plan_progress", own("plan_progress")],
     ["reviews", own("reviews")],
     ["payments", own("payments")],
