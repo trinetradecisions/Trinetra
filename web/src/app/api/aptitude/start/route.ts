@@ -1,4 +1,4 @@
-import { DURATION_S, byId, pickNext, priorFor, publicQuestion, routeTrack, type AttemptState } from "@/lib/aptitude";
+import { DURATION_S, byId, pickNext, priorFor, publicQuestion, routeTrack, toShown, type AttemptState } from "@/lib/aptitude";
 import { ATTEMPT_SELECT, draftFor, expire, markSeen, seenQuestions, type AttemptRecord } from "@/lib/attempt";
 import type { ProfileRow, Stage } from "@/lib/db";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
@@ -42,7 +42,10 @@ export async function POST(req: Request) {
         question: publicQuestion(it, state.results.length, state),
         resumed: true,
         locked: state.results.length,
-        draft: draftFor(att)?.c ?? null,
+        draft: (() => {
+          const c = draftFor(att)?.c;
+          return c == null ? null : toShown(state, it, c);
+        })(),
         deadline: new Date(state.deadline).toISOString(),
         serverNow: Date.now(),
       });
@@ -61,7 +64,7 @@ export async function POST(req: Request) {
 
   const startedAt = Date.now();
   const deadline = startedAt + DURATION_S[stage] * 1000;
-  const state: AttemptState = { stage, track, prior: priorFor(level, company), results: [], current: null, deadline, seen };
+  const state: AttemptState = { stage, track, prior: priorFor(level, company), results: [], current: null, deadline, seen, shuffle: crypto.randomUUID() };
   const first = pickNext(state);
   if (!first) return Response.json({ error: "No questions available for this stage." }, { status: 500 });
   state.current = { id: first.id, askedAt: startedAt };

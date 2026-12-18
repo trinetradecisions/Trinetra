@@ -92,6 +92,8 @@ export interface AttemptState {
   deadline?: number;
   /** Questions this student has seen in earlier attempts, oldest first (zero-repeat). */
   seen?: string[];
+  /** Per-attempt seed for the option order. Missing on attempts started before 2026-12-18: options in bank order. */
+  shuffle?: string;
 }
 
 const INDEX = new Map([...APTITUDE_BANK, ...DOMAIN_BANK].map((it) => [it.id, it]));
@@ -152,6 +154,43 @@ export function pickNext(state: AttemptState): AptitudeItem | null {
 }
 
 /** What the browser may see of a question: no answer, no explanation. */
+/*
+ * Option order. In the bank the correct answer was B 75 times, C 70, A 52 and D 44, so always guessing B beat chance.
+ * Each attempt shows every question's options in its own seeded order; the client sends the position it showed, and the
+ * server turns it back into the bank index (toBank) before scoring. Responses, drafts and the review stay in bank order.
+ */
+/** Options that read as a fixed sequence ("Only I", "Only II", "Both", "Neither"; data sufficiency) keep their order. */
+const ORDERED = /^(only (i|ii)\b|both (i and ii|follow|together)|neither( follows| is sufficient)?$|i+ alone is sufficient)/i;
+
+function seedOf(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0 || 1;
+}
+
+/** Bank index shown at each position for this attempt: order[shown] = bank index. */
+export function optionOrder(state: AttemptState, it: AptitudeItem): number[] {
+  const order = it.options.map((_, i) => i);
+  if (!state.shuffle || it.options.some((o) => ORDERED.test(o.trim()))) return order;
+  let h = seedOf(`${state.shuffle}:${it.id}`);
+  for (let i = order.length - 1; i > 0; i--) {
+    h ^= h << 13;
+    h ^= h >>> 17;
+    h ^= h << 5;
+    h >>>= 0;
+    const j = h % (i + 1);
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+/** Position on screen → bank index (-1 = skipped stays -1). */
+export const toBank = (state: AttemptState, it: AptitudeItem, shown: number) => (shown < 0 ? shown : (optionOrder(state, it)[shown] ?? -1));
+/** Bank index → position on screen. */
+export const toShown = (state: AttemptState, it: AptitudeItem, bank: number) => optionOrder(state, it).indexOf(bank);
+
 export function publicQuestion(it: AptitudeItem, n: number, state: AttemptState) {
   const stage = stageOf(state);
   return {
@@ -164,7 +203,7 @@ export function publicQuestion(it: AptitudeItem, n: number, state: AttemptState)
     topic: it.topic,
     case: it.case ?? null,
     q: it.q,
-    options: it.options,
+    options: optionOrder(state, it).map((i) => it.options[i]),
     number: n + 1,
     total: totalFor(stage),
   };

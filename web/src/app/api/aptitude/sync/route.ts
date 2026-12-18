@@ -1,3 +1,4 @@
+import { byId, toBank } from "@/lib/aptitude";
 import { ATTEMPT_SELECT, expire, isExpired, type AttemptRecord } from "@/lib/attempt";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
 
@@ -31,10 +32,13 @@ export async function POST(req: Request) {
   // Only the question on screen can be saved; answered questions are locked.
   if (state.current?.id !== body.questionId) return Response.json({ ok: false, stale: true });
 
+  // The draft is kept as a bank index (the client sends the position it showed), so a time-up scores it correctly.
+  const it = byId(body.questionId);
+  const bank = choice == null || !it ? null : toBank(state, it, choice);
   // Only the draft column is written: the engine state is never touched here.
   await admin
     .from("aptitude_attempts")
-    .update({ draft: { q: body.questionId, c: choice, at: Date.now() }, last_sync_at: new Date().toISOString() })
+    .update({ draft: { q: body.questionId, c: bank, at: Date.now() }, last_sync_at: new Date().toISOString() })
     .eq("id", att.id)
     .eq("status", "in_progress");
   return Response.json({ ok: true, remaining: state.deadline ? Math.max(0, Math.round((state.deadline - Date.now()) / 1000)) : null });

@@ -1,4 +1,4 @@
-import { fillNotReached, pickNext, publicQuestion } from "@/lib/aptitude";
+import { byId, fillNotReached, pickNext, publicQuestion, toBank } from "@/lib/aptitude";
 import { ATTEMPT_SELECT, expire, finish, isExpired, markSeen, recordAnswer, type AttemptRecord } from "@/lib/attempt";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
 
@@ -34,7 +34,10 @@ export async function POST(req: Request) {
 
   if (!state.current || state.current.id !== body.questionId)
     return Response.json({ error: "That question is no longer active. Reload the page to continue." }, { status: 409 });
-  if (!(await recordAnswer(admin, user.id, att, choice))) return Response.json({ error: "That answer was already recorded." }, { status: 409 });
+  // The client sends the position it showed; score and store the bank index.
+  const it = byId(state.current.id);
+  if (!it) return Response.json({ error: "That question is no longer active. Reload the page to continue." }, { status: 409 });
+  if (!(await recordAnswer(admin, user.id, att, toBank(state, it, choice)))) return Response.json({ error: "That answer was already recorded." }, { status: 409 });
 
   // Arrived just after the deadline (inside the network allowance): this answer counts, then the stage ends.
   if (state.deadline != null && Date.now() > state.deadline) {
