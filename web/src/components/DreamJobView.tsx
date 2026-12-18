@@ -170,7 +170,7 @@ function Report({ job, gap, saved, onAdd }: { job: DreamJob; gap: Gap; saved: Sa
       <div className="grid gap-6 lg:grid-cols-[1fr_1.6fr]">
         <Card className="flex flex-col items-center gap-3 text-center">
           <h2 className="self-start text-sm font-semibold">Skill match</h2>
-          <ScoreRing value={gap.skillMatch} size={150} label="of must-haves" />
+          <ScoreRing value={gap.skillMatch} size={150} label="% of must-haves" />
           <p className="text-sm text-muted">
             Your profile shows {gap.have.length} of {gap.have.length + gap.missing.length} must-have skills.
             {gap.missing.length > 0 && " If you have a skill we missed, add it to your profile."}

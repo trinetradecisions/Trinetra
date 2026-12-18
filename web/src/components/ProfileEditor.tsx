@@ -286,7 +286,7 @@ export default function ProfileEditor({
             <p className="mt-1 text-sm text-muted">
               PDF, up to 5 MB. Stored privately; only you can see it.
               {lastResume && (
-                <span className="ml-1">
+                <span className="ml-1 break-all">
                   Last upload: {lastResume.file_name || "resume.pdf"}{" "}
                   <Badge tone={lastResume.status === "parsed" ? "ok" : lastResume.status === "failed" ? "bad" : "muted"}>{lastResume.status}</Badge>
                 </span>

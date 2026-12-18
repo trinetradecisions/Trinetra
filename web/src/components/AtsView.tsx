@@ -377,7 +377,7 @@ export default function AtsView({
               <p className="text-sm font-medium">Resume</p>
               {saved && !file && (
                 <p className="text-sm text-muted">
-                  Using <span className="font-medium text-ink">{saved.name}</span>, uploaded {fmt(saved.at)}.
+                  Using <span className="font-medium break-all text-ink">{saved.name}</span>, uploaded {fmt(saved.at)}.
                 </p>
               )}
               {file && (
