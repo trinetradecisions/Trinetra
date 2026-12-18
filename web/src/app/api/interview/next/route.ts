@@ -1,7 +1,8 @@
 import { meter } from "@/lib/meter";
 import { requireUser } from "@/lib/supabase/server";
 import { overLimit } from "@/lib/limit";
-import { nextTurn } from "@/lib/engine";
+import { MAX_FOLLOW_UPS_TOTAL, nextTurn } from "@/lib/engine";
+import { TASTER } from "@/lib/pricing";
 import { readNotes, readProfile, readTurn } from "@/lib/validate";
 
 export async function POST(req: Request) {
@@ -27,7 +28,8 @@ export async function POST(req: Request) {
     asked,
     nextQuestion: nq && typeof nq.q === "string" ? { q: nq.q.slice(0, 400), topic: String(nq.topic ?? "").slice(0, 80), source: String(nq.source ?? "").slice(0, 160) } : null,
     followUpsThisQ: Math.max(0, Number(body.followUpsThisQ) || 0),
-    followUpsTotal: Math.max(0, Number(body.followUpsTotal) || 0),
+    // The free taster allows one follow-up in all (the browser says it is a taster; it only saves us money).
+    followUpsTotal: Math.max(0, Number(body.followUpsTotal) || 0, body.taster === true ? MAX_FOLLOW_UPS_TOTAL - TASTER.followUps : 0),
     skipped: body.skipped === true,
     level: body.level === 1 || body.level === 3 ? body.level : 2,
   });

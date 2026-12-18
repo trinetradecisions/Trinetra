@@ -137,6 +137,7 @@ export default function Interview({
   focus,
   dreamJob = null,
   creditsLeft = null,
+  taster = false,
   onDone,
   onQuit,
 }: {
@@ -146,11 +147,13 @@ export default function Interview({
   focus: string[];
   dreamJob?: { title: string; company: string } | null;
   creditsLeft?: number | null;
+  taster?: boolean;
   onDone: (d: InterviewDone) => void;
   onQuit: () => void;
 }) {
   const [phase, setPhaseState] = useState<Phase>("ready");
   const [needCredits, setNeedCredits] = useState(false);
+  const isTaster = useRef(false);
   const [caption, setCaption] = useState("");
   const [live, setLive] = useState("");
   const [progress, setProgress] = useState({ i: 0, n: 0 });
@@ -493,6 +496,7 @@ export default function Interview({
       nextQuestion: nextPlanned ? { q: nextPlanned.q, topic: nextPlanned.topic, source: nextPlanned.source } : null,
       followUpsThisQ: fuThisQ.current,
       followUpsTotal: fuTotal.current,
+      taster: isTaster.current,
       skipped,
       level,
     });
@@ -738,7 +742,7 @@ export default function Interview({
     const micP = e.initMic();
     try {
       // Greet while the plan is generated (planning takes several seconds).
-      const planP = post<{ plan: PlannedQuestion[] }>("/api/interview/start", dreamJob ? { dream: true } : {});
+      const planP = post<{ plan: PlannedQuestion[]; taster?: boolean }>("/api/interview/start", dreamJob ? { dream: true } : {});
       planP.catch(() => {});
       const clipsP = new Promise<void>((r) => setTimeout(() => void loadClips().finally(r), 300));
       await say(greetingFor(profile, past));
@@ -767,6 +771,7 @@ export default function Interview({
       const data = await planP;
       if (!data.plan?.length) throw new Error("empty plan");
       plan.current = data.plan;
+      isTaster.current = data.taster === true;
       setProgress({ i: 0, n: data.plan.length });
       prefetched.current.set(0, e.load(data.plan[0].q));
       void clipsP;
@@ -846,7 +851,13 @@ export default function Interview({
                 </span>
               </div>
             )}
-            {creditsLeft != null && (
+            {taster && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted">This one</span>
+                <span>Free taster · 3 questions, about 5 minutes</span>
+              </div>
+            )}
+            {creditsLeft != null && !taster && (
               <div className="flex items-center justify-between">
                 <span className="text-muted">Interviews left</span>
                 <span>

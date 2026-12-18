@@ -48,7 +48,7 @@ export default async function BillingPage(props: PageProps<"/billing">) {
           <p className="font-display text-3xl font-medium">{bal.enabled ? bal.left : "Unlimited for now"}</p>
           {bal.enabled && (
             <p className="text-xs text-muted">
-              {bal.freeLeft > 0 ? `${bal.freeLeft} free · ` : ""}
+              {bal.freeLeft > 0 ? "includes your free taster · " : ""}
               {bal.passUntil ? `pass until ${fmt(bal.passUntil)}` : bal.nextExpiry ? `use by ${fmt(bal.nextExpiry)}` : "no paid interviews yet"}
             </p>
           )}

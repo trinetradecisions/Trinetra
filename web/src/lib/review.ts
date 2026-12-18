@@ -444,7 +444,8 @@ export function ruleReview(i: ReviewInput): ReviewData {
 export async function buildReview(i: ReviewInput): Promise<{ data: ReviewData; provider: "gemini" | "rules" }> {
   const track = trackOf(i);
   try {
-    const raw = await generateJson<unknown>(RULES, `FACTS:\n${factsText(i)}`, { tier: "smart", temperature: 0.4, schema: REVIEW_SCHEMA, hedgeMs: 15000, deadlineMs: 50000 });
+    const raw = await generateJson<unknown>(RULES, `FACTS:\n${factsText(i)}`, // Flash-Lite with some thinking (owner, 2026-12-18: about ₹0.5 a review instead of about ₹4 on Flash).
+      { tier: "plan", thinking: "low", timeoutMs: 40_000, temperature: 0.4, schema: REVIEW_SCHEMA, hedgeMs: 15000, deadlineMs: 50000 });
     const data = normaliseReview(raw, track);
     if (data.verdict.headline && data.improve.length && data.roles.length) return { data, provider: "gemini" };
   } catch (e) {

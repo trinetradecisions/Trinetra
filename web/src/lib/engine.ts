@@ -186,6 +186,17 @@ export function tuningText(t: Tuning | null | undefined): string {
     .join("\n");
 }
 
+/** The free taster's questions: the opener, one project question and one more (never a coding question). */
+export function tasterPlan(plan: PlannedQuestion[]): PlannedQuestion[] {
+  const pickFirst = (ok: (q: PlannedQuestion) => boolean, taken: PlannedQuestion[]) => plan.find((q) => ok(q) && !taken.includes(q));
+  const out: PlannedQuestion[] = [];
+  for (const ok of [(q: PlannedQuestion) => q.kind === "intro", (q: PlannedQuestion) => q.kind === "project", (q: PlannedQuestion) => q.kind !== "coding" && q.kind !== "project" && q.kind !== "intro"]) {
+    const q = pickFirst(ok, out) ?? pickFirst((x) => x.kind !== "coding", out);
+    if (q) out.push(q);
+  }
+  return out.slice(0, 3);
+}
+
 export async function planInterview(
   p: Profile,
   past: PastMemory | null,

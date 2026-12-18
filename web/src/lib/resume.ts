@@ -177,7 +177,10 @@ ${text.slice(0, 30_000)}
     return { parsed: normaliseParsed(out), mode: "text" };
   }
   const out = await generateJson<unknown>(RULES, "The resume is the attached PDF (it may be scanned: read the page images).", {
-    tier: "smart",
+    // Scanned PDFs: Flash-Lite reads the page images too (owner, 2026-12-18: cheaper than Flash).
+    tier: "plan",
+    thinking: "low",
+    timeoutMs: 45_000,
     parts: [{ inlineData: { mimeType: "application/pdf", data: Buffer.from(pdf).toString("base64") } }],
     temperature: 0.1,
     schema: RESUME_SCHEMA,

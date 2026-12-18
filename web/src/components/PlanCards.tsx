@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FREE_INTERVIEWS, PRODUCTS, perInterview, type Product } from "@/lib/pricing";
+import { PRODUCTS, TASTER, perInterview, type Product } from "@/lib/pricing";
 import { Badge } from "./ui";
 
 /** The free tier and the four products, shared by /pricing (public) and /billing (signed in). */
@@ -13,7 +13,7 @@ export default function PlanCards({ action }: { action: (p: Product) => ReactNod
         </div>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
           The full diagnostic (general aptitude, domain test, game round), your dream job reading and skill gap, the weekly preparation plan, the
-          resume check with its fix list, your honest review, and {FREE_INTERVIEWS} voice mock interviews with Emma.
+          resume check with its fix list, your honest review, and a free {TASTER.minutes}-minute voice interview taster with Emma ({TASTER.questions} questions and a short report).
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -25,7 +25,7 @@ export default function PlanCards({ action }: { action: (p: Product) => ReactNod
             </div>
             <p className="mt-3 font-display text-3xl font-medium">₹{p.price}</p>
             <p className="text-xs text-muted">
-              {p.interviews} interviews · ₹{perInterview(p)} each
+              {p.interviews === 1 ? "1 interview" : `${p.interviews} interviews · ₹${perInterview(p)} each`}
             </p>
             <p className="mt-3 flex-1 text-sm leading-relaxed text-muted">{p.blurb}</p>
             <div className="mt-5">{action(p)}</div>

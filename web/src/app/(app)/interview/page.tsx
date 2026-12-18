@@ -39,10 +39,10 @@ export default async function InterviewPage(props: PageProps<"/interview">) {
   if (credits.enabled && credits.left <= 0)
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Voice mock interview" title="You have used all your interviews" />
+        <PageHeader eyebrow="Voice mock interview" title="You have used your free taster" />
         <Card className="max-w-xl space-y-4">
           <p className="text-muted">
-            Your tests, plan, dream job and resume check stay free. Voice interviews with Emma need a pack or a pass: from ₹49 for one interview, with no
+            Your tests, plan, dream job and resume check stay free. Full 15-minute voice interviews with Emma come in packs and passes: from ₹59 for one interview, with no
             auto-renewal.
           </p>
           <ButtonLink href="/billing">See plans</ButtonLink>
@@ -53,6 +53,7 @@ export default async function InterviewPage(props: PageProps<"/interview">) {
   return (
     <InterviewRoom
       creditsLeft={credits.enabled ? credits.left : null}
+      taster={credits.taster}
       profile={ctx.profile}
       past={ctx.past}
       level={ctx.tune.level}

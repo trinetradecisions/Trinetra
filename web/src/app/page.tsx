@@ -50,7 +50,7 @@ const FAQ = [
   },
   {
     q: "Is it free?",
-    a: "The diagnostic, game round, dream-job skill gap, weekly plan, resume check and 2 voice mock interviews are free. More voice interviews come in one-time packs from ₹49, with no subscription or auto-debit.",
+    a: "The diagnostic, game round, dream-job skill gap, weekly plan, resume check and a 5-minute voice interview taster are free. Full 15-minute voice interviews come in one-time packs from ₹59, with no subscription or auto-debit.",
   },
   {
     q: "Is my resume safe?",
@@ -115,7 +115,7 @@ export default function Landing() {
                 See what&apos;s in the test
               </ButtonLink>
             </div>
-            <p className="mt-5 text-sm text-muted">Free to start: the full diagnostic, your plan and 2 voice interviews. Engineering, business, commerce, arts and science.</p>
+            <p className="mt-5 text-sm text-muted">Free to start: the full diagnostic, your plan and a voice interview taster. Engineering, business, commerce, arts and science.</p>
           </div>
 
           <div className="lens-open relative mx-auto w-full max-w-[480px]">

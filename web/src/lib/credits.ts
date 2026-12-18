@@ -17,11 +17,13 @@ export interface Balance {
   /** An active pass and when it ends. */
   passUntil: string | null;
   freeLeft: number;
+  /** The next interview will be the free taster (no paid interviews left, taster not used). */
+  taster: boolean;
 }
 
 /** What the student has left. Before the payments migration, or with metering off, everything is unlimited. */
 export async function balance(supabase: Supa, userId: string): Promise<Balance> {
-  const off: Balance = { enabled: false, left: 0, nextExpiry: null, passUntil: null, freeLeft: FREE_INTERVIEWS };
+  const off: Balance = { enabled: false, left: 0, nextExpiry: null, passUntil: null, freeLeft: FREE_INTERVIEWS, taster: false };
   if (!paymentsEnabled()) return off;
   const { data, error } = await supabase.from("credit_grants").select("source, interviews, used, expires_at, revoked").eq("user_id", userId);
   if (error) return off;
@@ -32,9 +34,11 @@ export async function balance(supabase: Supa, userId: string): Promise<Balance> 
   const free = rows.find((g) => g.source === "free");
   const freeLeft = free ? Math.max(0, free.interviews - free.used) : FREE_INTERVIEWS;
   const paid = rows.filter((g) => g.source !== "free" && g.used < g.interviews);
+  const paidLeft = paid.reduce((s, g) => s + g.interviews - g.used, 0);
   return {
     enabled: true,
-    left: freeLeft + paid.reduce((s, g) => s + g.interviews - g.used, 0),
+    taster: paidLeft === 0 && freeLeft > 0,
+    left: freeLeft + paidLeft,
     nextExpiry: paid.map((g) => g.expires_at).filter((d): d is string => !!d).sort()[0] ?? null,
     passUntil: rows.filter((g) => g.source === "pass").map((g) => g.expires_at).filter((d): d is string => !!d).sort().pop() ?? null,
     freeLeft,
@@ -42,16 +46,16 @@ export async function balance(supabase: Supa, userId: string): Promise<Balance> 
 }
 
 /** Use one interview (server only). ok=false means none left. With metering off it always succeeds. */
-export async function spendInterview(admin: Admin, userId: string): Promise<{ ok: boolean; left: number | null; reused: boolean }> {
-  if (!paymentsEnabled()) return { ok: true, left: null, reused: false };
+export async function spendInterview(admin: Admin, userId: string): Promise<{ ok: boolean; left: number | null; reused: boolean; taster: boolean }> {
+  if (!paymentsEnabled()) return { ok: true, left: null, reused: false, taster: false };
   const { data, error } = await admin.rpc("use_interview_credit", { p_user: userId, p_free: FREE_INTERVIEWS });
   if (error) {
     // Never block an interview because of our own database problem; log it loudly instead.
     console.error("[credits] use_interview_credit failed, allowing the interview:", error.message);
-    return { ok: true, left: null, reused: false };
+    return { ok: true, left: null, reused: false, taster: false };
   }
-  const row = (Array.isArray(data) ? data[0] : data) as { ok: boolean; left_total: number; reused: boolean } | undefined;
-  return { ok: !!row?.ok, left: row?.left_total ?? 0, reused: !!row?.reused };
+  const row = (Array.isArray(data) ? data[0] : data) as { ok: boolean; left_total: number; reused: boolean; source: string | null } | undefined;
+  return { ok: !!row?.ok, left: row?.left_total ?? 0, reused: !!row?.reused, taster: row?.source === "free" };
 }
 
 /** Mark the student's open interview as completed (its credit is then spent for good). */

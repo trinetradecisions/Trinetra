@@ -3,7 +3,7 @@ import { interviewContext } from "@/lib/data";
 import { overLimit } from "@/lib/limit";
 import { spendInterview } from "@/lib/credits";
 import { activeDreamJob, dreamJobText } from "@/lib/dream-job";
-import { planInterview } from "@/lib/engine";
+import { planInterview, tasterPlan } from "@/lib/engine";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
 
 /**
@@ -22,5 +22,7 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { dream?: boolean };
   const [ctx, job] = await Promise.all([interviewContext(auth.supabase, auth.user.id), body.dream ? activeDreamJob(auth.supabase, auth.user.id) : null]);
   const { plan, provider } = await planInterview(ctx.profile, ctx.past, ctx.tune, job ? dreamJobText(job) : null);
-  return Response.json({ plan, provider, level: ctx.tune.level });
+  // The free taster: 3 of the planned questions (the opener, a project, one more), at most one follow-up.
+  if (credit.taster) return Response.json({ plan: tasterPlan(plan), provider, level: ctx.tune.level, taster: true });
+  return Response.json({ plan, provider, level: ctx.tune.level, taster: false });
 }

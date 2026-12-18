@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 const FAQ = [
-  ["What is free?", "Everything except extra voice interviews: the diagnostic, game round, dream job, weekly plan, resume check, your review and 2 voice interviews."],
+  ["What is free?", "Everything except extra voice interviews: the diagnostic, game round, dream job, weekly plan, resume check, your review and a 5-minute voice interview taster."],
   ["Is this a subscription?", "No. Every purchase is a one-time payment. Passes simply end after 30 or 90 days; nothing renews and nothing is debited again."],
   ["What if an interview fails halfway?", "If your connection drops, start again within 20 minutes and it uses the same interview. If something else goes wrong, write to us and we will restore it."],
   ["Can I get a refund?", "Yes, within 7 days if you have not used any interview from the purchase, and for any interview that failed on our side. See the refund policy for details."],

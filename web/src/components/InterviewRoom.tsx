@@ -15,6 +15,7 @@ export default function InterviewRoom(props: {
   focus: string[];
   dreamJob?: { title: string; company: string } | null;
   creditsLeft?: number | null;
+  taster?: boolean;
 }) {
   const router = useRouter();
   const [unsaved, setUnsaved] = useState<SavedInterview | null>(null);

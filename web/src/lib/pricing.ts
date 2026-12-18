@@ -26,20 +26,23 @@ export interface Product {
   highlight?: boolean;
 }
 
-/** The four packs are the owner's bundles (decided 2026-12-06); the two passes were added 2026-12-18 ("add all types"). */
+/** The four packs are the owner's bundles (decided 2026-12-06; Single ₹49 → ₹59 and Season ₹249 → ₹279 on 2026-12-18 to keep 25% profit);
+ *  the two passes were added 2026-12-18 ("add all types"). */
 export const PRODUCTS: Product[] = [
-  { id: "pack-1", name: "Single", price: 49, interviews: 1, days: 180, kind: "pack", blurb: "One voice mock interview, to try a full session." },
+  { id: "pack-1", name: "Single", price: 59, interviews: 1, days: 180, kind: "pack", blurb: "One voice mock interview, to try a full session." },
   { id: "pack-3", name: "Starter", price: 99, interviews: 3, days: 180, kind: "pack", blurb: "3 voice mock interviews. Use them within 6 months." },
   { id: "pack-5", name: "Placement", price: 149, interviews: 5, days: 180, kind: "pack", blurb: "5 voice mock interviews. Use them within 6 months.", highlight: true },
-  { id: "pack-10", name: "Season", price: 249, interviews: 10, days: 180, kind: "pack", blurb: "10 voice mock interviews. Use them within 6 months." },
+  { id: "pack-10", name: "Season", price: 279, interviews: 10, days: 180, kind: "pack", blurb: "10 voice mock interviews. Use them within 6 months." },
   { id: "pass-30", name: "Monthly pass", price: 299, interviews: 10, days: 30, kind: "pass", blurb: "Up to 10 voice interviews in 30 days, for the final push. No auto-renewal." },
   { id: "pass-90", name: "3-month pass", price: 599, interviews: 20, days: 90, kind: "pass", blurb: "Up to 20 voice interviews over 3 months of placement season. No auto-renewal." },
 ];
 
 export const productById = (id: string) => PRODUCTS.find((p) => p.id === id) ?? null;
 
-/** Free voice interviews every new student gets (once). */
-export const FREE_INTERVIEWS = 2;
+/** Every student gets one free 5-minute taster interview (3 questions, at most one follow-up, a short report), used
+ *  only after any paid interviews. About ₹3 of AI cost, against about ₹12 for a full interview. */
+export const FREE_INTERVIEWS = 1;
+export const TASTER = { questions: 3, followUps: 1, minutes: 5 };
 
 /** Cost assumptions behind the prices (owner can change these). */
 export const COSTS = {

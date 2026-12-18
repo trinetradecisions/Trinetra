@@ -67,9 +67,11 @@ drop policy if exists "interview_usage: read own" on public.interview_usage;
 create policy "interview_usage: read own" on public.interview_usage for select to authenticated using ((select auth.uid()) = user_id);
 
 -- Use one interview credit (or reuse the credit of an unfinished interview started in the last 20 minutes, up to twice).
--- Creates the free grant on first use. Returns ok=false when nothing is left.
+-- Paid grants are used before the free one. Creates the free grant on first use. Returns ok=false when nothing is left;
+-- source = 'free' means the student gets the 5-minute taster.
+drop function if exists public.use_interview_credit(uuid, integer);
 create or replace function public.use_interview_credit(p_user uuid, p_free integer)
-returns table (ok boolean, usage_id uuid, reused boolean, left_total integer)
+returns table (ok boolean, usage_id uuid, reused boolean, left_total integer, source text)
 language plpgsql security definer set search_path = public as $$
 declare
   g record;
@@ -84,7 +86,8 @@ begin
   if found then
     update interview_usage set restarts = restarts + 1, started_at = now() where id = u.id;
     return query select true, u.id, true,
-      coalesce((select sum(interviews - used)::int from credit_grants where user_id = p_user and not revoked and (expires_at is null or expires_at > now())), 0);
+      coalesce((select sum(interviews - used)::int from credit_grants where user_id = p_user and not revoked and (expires_at is null or expires_at > now())), 0),
+      coalesce((select cg.source from credit_grants cg where cg.id = u.grant_id), 'pack');
     return;
   end if;
 
@@ -93,13 +96,14 @@ begin
    order by expires_at nulls last, created_at
    limit 1 for update;
   if not found then
-    return query select false, null::uuid, false, 0;
+    return query select false, null::uuid, false, 0, null::text;
     return;
   end if;
   update credit_grants set used = used + 1 where id = g.id;
   insert into interview_usage (user_id, grant_id) values (p_user, g.id) returning id into u;
   return query select true, u.id, false,
-    coalesce((select sum(interviews - used)::int from credit_grants where user_id = p_user and not revoked and (expires_at is null or expires_at > now())), 0);
+    coalesce((select sum(interviews - used)::int from credit_grants where user_id = p_user and not revoked and (expires_at is null or expires_at > now())), 0),
+    g.source;
 end $$;
 
 -- Mark a Razorpay order paid and grant its interviews, exactly once (safe to call from both the browser callback
