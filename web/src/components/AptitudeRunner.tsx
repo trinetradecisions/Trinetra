@@ -612,6 +612,19 @@ export default function AptitudeRunner({ attempts, readiness, target, openStage,
         </li>
       </ol>
 
+      <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Practice games</h2>
+          <p className="mt-1 text-sm text-muted">
+            Capgemini, Cognizant, P&amp;G and others now screen freshers with short puzzle games. Practise the common kinds in 4-minute runs. They
+            do not change your diagnostic score.
+          </p>
+        </div>
+        <ButtonLink href="/aptitude/games" variant="secondary" className="shrink-0">
+          Play practice games
+        </ButtonLink>
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
         <Card className="flex flex-col items-center gap-2">
           <h2 className="self-start text-sm font-semibold">Readiness profile</h2>
