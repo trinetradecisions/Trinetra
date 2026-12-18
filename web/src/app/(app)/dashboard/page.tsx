@@ -68,7 +68,7 @@ export default async function DashboardPage() {
       <TodayCard step={plan.today} done={plan.done} total={plan.total} />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Link href="/plan" className="glass rounded-[22px] p-4 transition hover:bg-white/70">
+        <Link href="/plan" data-tilt className="glass rounded-[22px] p-4 transition-colors hover:bg-white/70">
           <span className="text-xs text-muted">My plan</span>
           <span className="mt-1 block font-medium">
             {plan.done} of {plan.total} steps done
@@ -77,14 +77,14 @@ export default async function DashboardPage() {
             <span className="block h-full rounded-full bg-brand" style={{ width: `${plan.total ? Math.round((plan.done / plan.total) * 100) : 0}%` }} />
           </span>
         </Link>
-        <Link href="/dream-job" className="glass rounded-[22px] p-4 transition hover:bg-white/70">
+        <Link href="/dream-job" data-tilt className="glass rounded-[22px] p-4 transition-colors hover:bg-white/70">
           <span className="text-xs text-muted">Dream job</span>
           <span className="mt-1 block truncate font-medium">{plan.dream ? plan.dream.title : "Add the job you want"}</span>
           <span className="mt-0.5 block text-xs text-muted">
             {plan.gap ? `${plan.gap.skillMatch}% skill match${plan.dream?.company ? ` · ${plan.dream.company}` : ""}` : "Paste a job description to aim your plan at it"}
           </span>
         </Link>
-        <Link href="/resume-check" className="glass rounded-[22px] p-4 transition hover:bg-white/70">
+        <Link href="/resume-check" data-tilt className="glass rounded-[22px] p-4 transition-colors hover:bg-white/70">
           <span className="text-xs text-muted">Resume</span>
           <span className="mt-1 block font-medium">{plan.gap?.checks.find((c) => c.label === "Resume check")?.value ?? resumeScore ?? "Not checked yet"}</span>
           <span className="mt-0.5 block text-xs text-muted">See what to fix, in order</span>

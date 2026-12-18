@@ -18,12 +18,12 @@ export default function PlanCards({ action }: { action: (p: Product) => ReactNod
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {PRODUCTS.map((p) => (
-          <div key={p.id} className={`flex flex-col rounded-[26px] p-5 ${p.highlight ? "glass-strong ring-2 ring-brand/30" : "glass"}`}>
+          <div key={p.id} data-tilt className={`flex flex-col rounded-[26px] p-5 ${p.highlight ? "glass-strong ring-2 ring-brand/30" : "glass"}`}>
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold">{p.name}</h3>
               {p.highlight && <Badge tone="brand">Most chosen</Badge>}
             </div>
-            <p className="mt-3 font-display text-3xl font-medium">₹{p.price}</p>
+            <p data-depth="2" className="mt-3 font-display text-3xl font-medium">₹{p.price}</p>
             <p className="text-xs text-muted">
               {p.interviews === 1 ? "1 interview" : `${p.interviews} interviews · ₹${perInterview(p)} each`}
             </p>

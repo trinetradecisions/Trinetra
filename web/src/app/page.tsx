@@ -118,9 +118,15 @@ export default function Landing() {
             <p className="mt-5 text-sm text-muted">Free to start: the full diagnostic, your plan and a voice interview taster. Engineering, business, commerce, arts and science.</p>
           </div>
 
-          <div className="lens-open relative mx-auto w-full max-w-[480px]">
-            <div className="absolute inset-6 -z-10 rounded-full bg-[conic-gradient(from_200deg,rgba(51,64,196,0.7),rgba(232,72,59,0.55),rgba(227,154,31,0.5),rgba(15,154,133,0.45),rgba(51,64,196,0.7))] opacity-80 blur-[60px]" aria-hidden />
-            <div className="glass aspect-square rounded-full p-4 sm:p-5">
+          <div className="lens-open stage relative mx-auto w-full max-w-[480px]" data-stage>
+            {/* A 3D stage: coloured light at the back, the glass lens, the chart lifted off the glass, score chips nearest. */}
+            <div className="stage-rig">
+              <div
+                className="stage-layer absolute inset-6 rounded-full bg-[conic-gradient(from_200deg,rgba(51,64,196,0.7),rgba(232,72,59,0.55),rgba(227,154,31,0.5),rgba(15,154,133,0.45),rgba(51,64,196,0.7))] opacity-80 blur-[60px]"
+                style={{ ["--z" as string]: "-90px" }}
+                aria-hidden
+              />
+              <div className="stage-layer glass aspect-square rounded-full p-4 sm:p-5">
               <div className="flex h-full flex-col items-center justify-center rounded-full border border-white/90 bg-white/55 px-2">
                 <RadarChart axes={EXAMPLE_RADAR} size={420} className="h-auto w-[92%]" />
                 <div className="-mt-1 flex items-center gap-6 text-center">
@@ -135,6 +141,22 @@ export default function Landing() {
                   </div>
                 </div>
               </div>
+              </div>
+              {/* Floating chips at different depths: they part from the lens as it turns. */}
+              <span className="stage-chip glass-strong top-[9%] -left-2 rounded-2xl px-3.5 py-2 text-xs sm:-left-6" style={{ ["--z" as string]: "70px" }} aria-hidden>
+                <span className="block text-muted">Quant</span>
+                <span className="font-display text-base font-medium text-ink">72</span>
+                <span className="ml-1 text-[11px] font-semibold text-ok">+9</span>
+              </span>
+              <span className="stage-chip glass-strong top-[44%] -right-2 rounded-2xl px-3.5 py-2 text-xs sm:-right-8" style={{ ["--z" as string]: "120px" }} aria-hidden>
+                <span className="block text-muted">Resume check</span>
+                <span className="font-display text-base font-medium text-ink">81</span>
+                <span className="text-muted"> / 100</span>
+              </span>
+              <span className="stage-chip glass-strong bottom-[6%] left-[8%] flex items-center gap-2 rounded-full px-3.5 py-2 text-xs" style={{ ["--z" as string]: "95px" }} aria-hidden>
+                <span className="h-2 w-2 rounded-full bg-kumkum shadow-[0_0_0_4px_rgba(232,72,59,0.15)]" />
+                <span className="font-medium text-ink">Emma is listening</span>
+              </span>
             </div>
             <p className="mt-4 text-center text-xs text-muted">An example readiness profile</p>
           </div>
@@ -153,8 +175,9 @@ export default function Landing() {
           </div>
           <ol className="mt-10 grid gap-5 md:grid-cols-3">
             {EYES.map((e) => (
-              <li key={e.n} className="glass relative overflow-hidden rounded-[28px] p-7">
+              <li key={e.n} data-tilt className="glass relative overflow-hidden rounded-[28px] p-7">
                 <span
+                  data-depth="3"
                   className={`grid h-10 w-10 place-items-center rounded-full font-display text-sm font-medium text-white ${
                     e.n === "3" ? "bg-kumkum shadow-[0_8px_20px_-8px_rgba(232,72,59,0.8)]" : "bg-brand shadow-[0_8px_20px_-8px_rgba(51,64,196,0.8)]"
                   }`}
@@ -162,7 +185,7 @@ export default function Landing() {
                 >
                   {e.n}
                 </span>
-                <h3 className="mt-6 font-display text-xl font-medium">{e.title}</h3>
+                <h3 data-depth="1" className="mt-6 font-display text-xl font-medium">{e.title}</h3>
                 <p className="mt-1 text-sm font-medium text-brand">{e.line}</p>
                 <p className="mt-4 text-[15px] leading-relaxed text-muted">{e.body}</p>
               </li>
@@ -181,7 +204,7 @@ export default function Landing() {
               into the next interview, so you practise what matters.
             </p>
           </div>
-          <figure className="glass-strong space-y-4 rounded-[28px] p-6 sm:p-7">
+          <figure data-tilt className="glass-strong space-y-4 rounded-[28px] p-6 sm:p-7">
             <div className="flex items-center gap-3">
               <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-soft font-display text-xs font-semibold text-brand" aria-hidden>
                 E

@@ -19,10 +19,10 @@ export function TodayCard({ step, done, total }: { step: PlanStep | null; done: 
       </Card>
     );
   return (
-    <Card className="glass-strong grid gap-5 rounded-[30px] p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">
+    <Card data-tilt className="glass-strong grid gap-5 rounded-[30px] p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">
       <div>
         <p className="text-sm font-medium text-brand">Today&apos;s step</p>
-        <h2 className="mt-1 font-display text-2xl font-medium sm:text-[28px]">{step.title}</h2>
+        <h2 data-depth="1" className="mt-1 font-display text-2xl font-medium sm:text-[28px]">{step.title}</h2>
         <p className="mt-2 max-w-xl leading-relaxed text-muted">{step.detail}</p>
         <p className="mt-3 text-xs text-muted">
           {time(step.minutes)} · {done} of {total} steps done

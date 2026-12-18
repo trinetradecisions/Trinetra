@@ -192,6 +192,108 @@ select {
   }
 }
 
+/* ───────────── Depth (components/DepthEffects.tsx). Every rule is static until the pointer moves on a mouse device. */
+
+/* The background light drifts a few pixels with the pointer: the page reads as layers over a deeper light. */
+body::before {
+  inset: -24px;
+  transform: translate3d(var(--bx, 0px), var(--by, 0px), 0);
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Cards that lean toward the pointer, with a glare that follows it. */
+[data-tilt] {
+  position: relative;
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition:
+    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+[data-tilt]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 0%), rgba(255, 255, 255, 0.55), transparent 45%);
+  opacity: 0;
+  transition: opacity 0.4s;
+  mix-blend-mode: soft-light;
+}
+[data-tilt][data-tilting] {
+  transition:
+    transform 0.12s linear,
+    box-shadow 0.4s;
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.9) inset,
+    0 34px 60px -30px rgba(22, 27, 74, 0.42),
+    0 2px 6px -2px rgba(22, 27, 74, 0.08);
+}
+[data-tilt][data-tilting]::after {
+  opacity: 1;
+}
+/* Inner layers drift with the pointer, nearer ones more. */
+[data-tilt] [data-depth] {
+  transition: translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-tilt][data-tilting] [data-depth] {
+  transition: translate 0.12s linear;
+}
+[data-tilt] [data-depth="1"] {
+  translate: calc(var(--mx, 0) * 6px) calc(var(--my, 0) * 6px);
+}
+[data-tilt] [data-depth="2"] {
+  translate: calc(var(--mx, 0) * 12px) calc(var(--my, 0) * 12px);
+}
+[data-tilt] [data-depth="3"] {
+  translate: calc(var(--mx, 0) * 20px) calc(var(--my, 0) * 20px);
+}
+
+/* The hero lens: a 3D stage of layers (light, glass, chart, score chips) that turns with the pointer. */
+.stage {
+  perspective: 1100px;
+}
+.stage-rig {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--srx, 0deg)) rotateY(var(--sry, 0deg));
+  transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.stage-layer {
+  transform: translateZ(var(--z, 0px));
+}
+.stage-chip {
+  position: absolute;
+  transform: translateZ(var(--z, 80px));
+  white-space: nowrap;
+}
+/* Phones and touch screens: no pointer, so the stage floats by itself. */
+@media (hover: none), (pointer: coarse) {
+  .stage-rig {
+    animation: stage-float 9s ease-in-out infinite;
+  }
+}
+@keyframes stage-float {
+  0%,
+  100% {
+    transform: rotateX(6deg) rotateY(-8deg);
+  }
+  50% {
+    transform: rotateX(-4deg) rotateY(9deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-rig {
+    animation: none;
+    transform: none;
+  }
+  [data-tilt],
+  body::before {
+    transform: none;
+  }
+}
+
 /* Focus mode (lib/use-focus-mode.ts): a test or game is running. */
 html[data-focus] .focus-hide {
   display: none !important;
