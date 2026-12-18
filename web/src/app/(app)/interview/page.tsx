@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import InterviewRoom from "@/components/InterviewRoom";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { interviewContext } from "@/lib/data";
+import { activeDreamJob } from "@/lib/dream-job";
 import { createClient, getUser } from "@/lib/supabase/server";
 
 // Per-student page: reads the session cookie on every request, so navigation waits for the server (Cache Components).
@@ -10,10 +11,12 @@ export const instant = false;
 
 export const metadata: Metadata = { title: "Voice interview" };
 
-export default async function InterviewPage() {
+export default async function InterviewPage(props: PageProps<"/interview">) {
   const user = await getUser();
   if (!user) redirect("/login");
-  const ctx = await interviewContext(await createClient(), user.id);
+  const supabase = await createClient();
+  const { for: target } = await props.searchParams;
+  const [ctx, job] = await Promise.all([interviewContext(supabase, user.id), target === "dream" ? activeDreamJob(supabase, user.id) : null]);
 
   if (!ctx.row?.full_name || !ctx.row.target_role)
     return (
@@ -28,5 +31,13 @@ export default async function InterviewPage() {
       </div>
     );
 
-  return <InterviewRoom profile={ctx.profile} past={ctx.past} level={ctx.tune.level} focus={ctx.tune.focus} />;
+  return (
+    <InterviewRoom
+      profile={ctx.profile}
+      past={ctx.past}
+      level={ctx.tune.level}
+      focus={ctx.tune.focus}
+      dreamJob={job ? { title: job.title, company: job.company } : null}
+    />
+  );
 }

@@ -110,7 +110,10 @@ export async function generateJson<T>(system: string, user: string, opts: JsonOp
   const t0 = Date.now();
   const tried: string[] = [];
   const errors: string[] = [];
-  const hedge = opts.hedgeMs ?? HEDGE_MS[tier];
+  // Hedging starts a second model when the first is slow: good on the free tier, but on a paid key it can double
+  // the bill for slow calls. GEMINI_HEDGE=off turns it off (live turns keep it unless set to "none").
+  const hedgeEnv = process.env.GEMINI_HEDGE;
+  const hedge = hedgeEnv === "none" || (hedgeEnv === "off" && tier !== "fast") ? undefined : (opts.hedgeMs ?? HEDGE_MS[tier]);
   const stop = new AbortController();
 
   const result = await new Promise<{ value: T } | null>((resolve) => {

@@ -1,4 +1,5 @@
 import { interviewContext } from "@/lib/data";
+import { overLimit } from "@/lib/limit";
 import { buildReport } from "@/lib/engine";
 import { interviewLevel } from "@/lib/aptitude";
 import { computeMetrics } from "@/lib/metrics";
@@ -12,6 +13,8 @@ import { readTurn } from "@/lib/validate";
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  const limited = overLimit(auth.user.id, "interview-report");
+  if (limited) return limited;
   const { user, supabase } = auth;
   const body = await req.json().catch(() => ({}));
   const turns = (Array.isArray(body.turns) ? (body.turns as unknown[]) : []).slice(0, 25).map(readTurn);

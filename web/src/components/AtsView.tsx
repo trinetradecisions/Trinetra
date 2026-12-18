@@ -78,6 +78,58 @@ function IssueList({ issues }: { issues: AtsIssue[] }) {
   );
 }
 
+/**
+ * The resume teller: the few changes that matter most, in the order to make them.
+ * Built from the check itself (no extra AI call), so it never suggests anything the check did not find.
+ */
+function fixOrder(r: AtsResult): { title: string; detail: string }[] {
+  const steps: { title: string; detail: string }[] = [];
+  const unreadable = r.issues.find((i) => i.id === "unreadable");
+  if (unreadable) return [{ title: unreadable.title, detail: unreadable.fix }];
+  for (const i of r.issues.filter((x) => x.level === "critical" && x.id !== "keywords").slice(0, 2)) steps.push({ title: i.title, detail: i.fix });
+  const k = r.keywords[0];
+  if (k && k.missing.length)
+    steps.push({
+      title: `Show the skills "${k.label}" asks for`,
+      detail: `Of ${k.missing.slice(0, 5).join(", ")}: add the ones you really have to Skills and to a project bullet that shows you using them. Learn the rest before you claim them.`,
+    });
+  if (r.rewrites.length)
+    steps.push({ title: `Rewrite ${r.rewrites.length === 1 ? "your weakest bullet point" : `your ${r.rewrites.length} weakest bullet points`}`, detail: "Use the suggestions below. Fill in [brackets] with real numbers only, or leave that part out." });
+  if (r.summaryLine && !r.read.sections.some((s) => /summary|objective|profile/i.test(s)))
+    steps.push({ title: "Add a two-line summary at the top", detail: "A draft from your own resume is below." });
+  for (const i of r.issues.filter((x) => x.level === "warn" && x.id !== "keywords")) {
+    if (steps.length >= 5) break;
+    steps.push({ title: i.title, detail: i.fix });
+  }
+  if (r.defend.length && steps.length < 6)
+    steps.push({ title: "Be ready to back up your claims", detail: `Practise explaining: ${r.defend.map((d) => d.claim).slice(0, 2).join("; ")}.` });
+  return steps.slice(0, 6);
+}
+
+function FixOrder({ r }: { r: AtsResult }) {
+  const steps = fixOrder(r);
+  if (!steps.length) return null;
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="text-[15px] font-semibold">Your resume, fixed in order</h2>
+        <p className="mt-1 text-sm text-muted">Do these one by one, then check again. Never add anything you have not done: interviewers ask about every line.</p>
+      </div>
+      <ol className="space-y-3">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex gap-3">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand font-mono text-xs text-white">{i + 1}</span>
+            <span>
+              <span className="block font-medium">{s.title}</span>
+              <span className="mt-0.5 block text-sm leading-relaxed text-muted">{s.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
 function Result({ r }: { r: AtsResult }) {
   const unreadable = r.issues.some((i) => i.id === "unreadable");
   return (
@@ -102,9 +154,11 @@ function Result({ r }: { r: AtsResult }) {
         </div>
       </Card>
 
+      <FixOrder r={r} />
+
       <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <Card className="space-y-4">
-          <h2 className="text-[15px] font-semibold">What to fix</h2>
+          <h2 className="text-[15px] font-semibold">Everything the check found</h2>
           <IssueList issues={r.issues} />
         </Card>
 
@@ -222,7 +276,7 @@ function Result({ r }: { r: AtsResult }) {
             </dl>
             <div>
               <p className="mb-1.5 text-xs font-medium text-muted">The start of your resume as plain text. If this looks jumbled, an ATS sees it jumbled too.</p>
-              <pre className="max-h-72 overflow-auto rounded-2xl bg-white/70 p-4 font-sans text-xs leading-relaxed whitespace-pre-wrap">{r.read.preview || "(no text)"}</pre>
+              <pre className="max-h-72 overflow-auto rounded-2xl bg-white/70 p-4 font-sans text-xs leading-relaxed whitespace-pre-wrap">{r.read.preview || "(Not kept with saved checks. Check again to see it.)"}</pre>
             </div>
           </div>
         </details>
@@ -236,13 +290,26 @@ function Result({ r }: { r: AtsResult }) {
   );
 }
 
-export default function AtsView({ targetRole, saved }: { targetRole: string; saved: { name: string; at: string } | null }) {
+export default function AtsView({
+  targetRole,
+  saved,
+  dream,
+  useDream: useDreamFirst,
+  last,
+}: {
+  targetRole: string;
+  saved: { name: string; at: string } | null;
+  dream: { title: string; company: string } | null;
+  useDream: boolean;
+  last: AtsResult | null;
+}) {
   const [roles, setRoles] = useState<string[]>(targetRole ? [targetRole] : [""]);
   const [jd, setJd] = useState("");
+  const [forDream, setForDream] = useState(!!dream && useDreamFirst);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<AtsResult | null>(null);
+  const [result, setResult] = useState<AtsResult | null>(last);
   const fileRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -256,7 +323,8 @@ export default function AtsView({ targetRole, saved }: { targetRole: string; sav
     try {
       const fd = new FormData();
       fd.set("roles", JSON.stringify(roles.map((r) => r.trim()).filter(Boolean)));
-      fd.set("jd", jd.trim());
+      if (forDream) fd.set("dream", "1");
+      else fd.set("jd", jd.trim());
       if (file) fd.set("file", file);
       const r = await fetch("/api/ats", { method: "POST", body: fd });
       const j = (await r.json().catch(() => ({}))) as { result?: AtsResult; error?: string };
@@ -347,14 +415,28 @@ export default function AtsView({ targetRole, saved }: { targetRole: string; sav
           </div>
 
           <div className="flex flex-col gap-5">
-            <Field label="Job description" hint="Optional">
-              <Textarea
-                value={jd}
-                onChange={(e) => setJd(e.target.value.slice(0, MAX_JD))}
-                placeholder="Paste the job posting to check your resume against its exact keywords."
-                className="min-h-48"
-              />
-            </Field>
+            {dream && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-brand/20 bg-white/70 p-4 text-sm">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--brand)]" checked={forDream} onChange={(e) => setForDream(e.target.checked)} />
+                <span>
+                  <span className="block font-medium">Check against my dream job</span>
+                  <span className="text-muted">
+                    {dream.title}
+                    {dream.company ? ` at ${dream.company}` : ""}
+                  </span>
+                </span>
+              </label>
+            )}
+            {!forDream && (
+              <Field label="Job description" hint="Optional">
+                <Textarea
+                  value={jd}
+                  onChange={(e) => setJd(e.target.value.slice(0, MAX_JD))}
+                  placeholder="Paste the job posting to check your resume against its exact keywords."
+                  className="min-h-48"
+                />
+              </Field>
+            )}
             <div className="mt-auto flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={!canRun}>
                 {busy ? "Checking…" : "Check my resume"}
@@ -366,7 +448,8 @@ export default function AtsView({ targetRole, saved }: { targetRole: string; sav
       </Card>
 
       {error && <Notice tone="bad">{error}</Notice>}
-      <div ref={resultRef} aria-live="polite">
+      <div ref={resultRef} aria-live="polite" className="space-y-3">
+        {result && result === last && <p className="text-sm text-muted">Your last check, on {fmt(result.checkedAt)}. Check again after you change your resume.</p>}
         {result && <Result r={result} />}
       </div>
     </div>

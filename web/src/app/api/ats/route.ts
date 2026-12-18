@@ -1,18 +1,23 @@
 import { MAX_JD, MAX_ROLES, runAts } from "@/lib/ats";
+import { overLimit } from "@/lib/limit";
 import { reviewInput } from "@/lib/data";
+import { activeDreamJob } from "@/lib/dream-job";
 import { MAX_RESUME_BYTES, checkPdf, extractPdfText } from "@/lib/resume";
-import { requireUser } from "@/lib/supabase/server";
+import { createAdminClient, requireUser } from "@/lib/supabase/server";
 
 /**
  * ATS resume check. Multipart form:
  *   roles  JSON array of up to 3 target roles (optional)
  *   jd     a pasted job description (optional, max 8,000 characters)
+ *   dream  "1" to check against the active dream job's JD instead (read on the server)
  *   file   a PDF to check (optional). It is read in memory and NOT stored. Without it, the latest uploaded resume is used.
- * Nothing is saved: the result goes back to the student only.
+ * The result (without the resume's text) is saved as the student's latest check, for the plan and the dream job page.
  */
 export async function POST(req: Request) {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  const limited = overLimit(auth.user.id, "ats");
+  if (limited) return limited;
   const { user, supabase } = auth;
 
   let form: FormData;
@@ -28,7 +33,16 @@ export async function POST(req: Request) {
   } catch {
     roles = [];
   }
-  const jd = String(form.get("jd") ?? "");
+  let jd = String(form.get("jd") ?? "");
+  let jdLabel = "";
+  let dreamId: string | null = null;
+  if (form.get("dream") === "1") {
+    const job = await activeDreamJob(supabase, user.id);
+    if (!job) return Response.json({ error: "You have no active dream job. Add one on the Dream job page." }, { status: 400 });
+    jd = job.jd_text;
+    jdLabel = job.title;
+    dreamId = job.id;
+  }
   if (jd.length > MAX_JD) return Response.json({ error: `Please shorten the job description to ${MAX_JD.toLocaleString("en-IN")} characters.` }, { status: 400 });
 
   let bytes: Uint8Array;
@@ -66,7 +80,13 @@ export async function POST(req: Request) {
 
   const input = await reviewInput(supabase, user.id).catch(() => null);
   const t0 = Date.now();
-  const result = await runAts({ text, pages: pages || 1, roles, jd, input, source });
+  const result = await runAts({ text, pages: pages || 1, roles, jd, jdLabel, input, source });
   console.info(`[ats] ${result.provider} check in ${Date.now() - t0} ms, score ${result.score}`);
+
+  // Save it (minus the plain-text preview of the resume). A missing table only means it is not saved yet.
+  const { error: saveErr } = await createAdminClient()
+    .from("resume_checks")
+    .upsert({ user_id: user.id, result: { ...result, read: { ...result.read, preview: "" } }, score: result.score, dream_job_id: dreamId, checked_at: result.checkedAt });
+  if (saveErr) console.warn("[ats] could not save the check:", saveErr.message);
   return Response.json({ result });
 }

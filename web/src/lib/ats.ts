@@ -107,6 +107,8 @@ export async function runAts(opts: {
   pages: number;
   roles: string[];
   jd: string;
+  /** Name for the JD's keyword set, e.g. the dream job's title. */
+  jdLabel?: string;
   input: ReviewInput | null;
   source: AtsResult["source"];
 }): Promise<AtsResult> {
@@ -152,10 +154,11 @@ ${opts.text.slice(0, 12_000)}
   const sets: KeywordSet[] = targets.map((label, idx) => {
     const fromAi = ai?.keyword_sets?.[idx];
     const isJd = label === "Job description";
+    const shown = isJd ? opts.jdLabel || "Job description" : label;
     if (fromAi && Array.isArray(fromAi.must) && fromAi.must.length)
-      return { label: isJd ? "Job description" : label, source: isJd ? "jd" : "role", must: fromAi.must.map(cleanKeyword), nice: (fromAi.nice ?? []).map(cleanKeyword) };
+      return { label: shown, source: isJd ? "jd" : "role", must: fromAi.must.map(cleanKeyword), nice: (fromAi.nice ?? []).map(cleanKeyword) };
     const fb = FALLBACK_KEYWORDS[track] ?? FALLBACK_KEYWORDS.software;
-    return { label, source: isJd ? "jd" : "role", must: fb.must, nice: fb.nice };
+    return { label: shown, source: isJd ? "jd" : "role", must: fb.must, nice: fb.nice };
   });
   const keywords = a.readable ? sets.map((k) => matchKeywords(opts.text, k)) : [];
   const primary = keywords[0]?.score ?? null;

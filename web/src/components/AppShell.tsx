@@ -2,18 +2,55 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Logo } from "./ui";
 
-const NAV: { href: string; label: string; icon: ReactNode }[] = [
-  { href: "/dashboard", label: "Dashboard", icon: <path d="M3 12l9-8 9 8M5 10v10h14V10" /> },
-  { href: "/profile", label: "Profile", icon: <path d="M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0" /> },
-  { href: "/aptitude", label: "Aptitude", icon: <path d="M4 19h16M7 16V9m5 7V5m5 11v-4" /> },
-  { href: "/interview", label: "Interview", icon: <path d="M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3" /> },
-  { href: "/resume-check", label: "Resume", icon: <path d="M7 3h7l5 5v13H7zM14 3v5h5M9.5 15.5l2 2 4-4.5" /> },
-  { href: "/review", label: "Review", icon: <path d="M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.4 6.7 19.1l1-5.8L3.5 9.2l5.9-.9z" /> },
-  { href: "/reports", label: "Reports", icon: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" /> },
+type Item = { href: string; label: string; icon: ReactNode };
+
+const I = {
+  home: <path d="M3 12l9-8 9 8M5 10v10h14V10" />,
+  plan: <path d="M8 6h12M8 12h12M8 18h12M3.5 6l1 1 2-2M3.5 12l1 1 2-2M4 18h.01" />,
+  dream: <path d="M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.4 6.7 19.1l1-5.8L3.5 9.2l5.9-.9z" />,
+  aptitude: <path d="M4 19h16M7 16V9m5 7V5m5 11v-4" />,
+  interview: <path d="M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5 11a7 7 0 0014 0M12 18v3" />,
+  resume: <path d="M7 3h7l5 5v13H7zM14 3v5h5M9.5 15.5l2 2 4-4.5" />,
+  review: <path d="M4 5h16v11H8l-4 4zM8 9h8M8 12h5" />,
+  reports: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
+  profile: <path d="M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0" />,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
+};
+
+/** The journey: plan it, prepare, then see how you did. */
+const GROUPS: { label: string; items: Item[] }[] = [
+  {
+    label: "",
+    items: [
+      { href: "/dashboard", label: "Home", icon: I.home },
+      { href: "/plan", label: "My plan", icon: I.plan },
+      { href: "/dream-job", label: "Dream job", icon: I.dream },
+    ],
+  },
+  {
+    label: "Prepare",
+    items: [
+      { href: "/aptitude", label: "Aptitude", icon: I.aptitude },
+      { href: "/interview", label: "Interview", icon: I.interview },
+      { href: "/resume-check", label: "Resume", icon: I.resume },
+    ],
+  },
+  {
+    label: "Your results",
+    items: [
+      { href: "/review", label: "Review", icon: I.review },
+      { href: "/reports", label: "Reports", icon: I.reports },
+      { href: "/profile", label: "Profile", icon: I.profile },
+    ],
+  },
 ];
+const ALL = GROUPS.flatMap((g) => g.items);
+/** Phone tabs: the four used most, plus More for the rest. */
+const TABS = ["/dashboard", "/plan", "/aptitude", "/interview"].map((h) => ALL.find((i) => i.href === h)!);
+const MORE = ALL.filter((i) => !TABS.includes(i));
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -27,6 +64,8 @@ function Icon({ children }: { children: ReactNode }) {
 export default function AppShell({ email, children }: { email: string | null; children: ReactNode }) {
   const path = usePathname();
   const active = (href: string) => path === href || path.startsWith(`${href}/`);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreActive = MORE.some((i) => active(i.href));
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">
@@ -35,21 +74,26 @@ export default function AppShell({ email, children }: { email: string | null; ch
           <Link href="/dashboard" className="px-3" aria-label="TRINETRA dashboard">
             <Logo />
           </Link>
-          <nav className="mt-9 space-y-1" aria-label="Main">
-            {NAV.map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                aria-current={active(n.href) ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-[14px] font-medium transition ${
-                  active(n.href)
-                    ? "bg-white text-brand shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_8px_20px_-12px_rgba(22,27,74,0.35)]"
-                    : "text-muted hover:bg-white/55 hover:text-ink"
-                }`}
-              >
-                <Icon>{n.icon}</Icon>
-                {n.label}
-              </Link>
+          <nav className="mt-8 space-y-5" aria-label="Main">
+            {GROUPS.map((g) => (
+              <div key={g.label || "start"} className="space-y-1">
+                {g.label && <p className="px-3.5 pb-1 text-xs font-medium text-muted/80">{g.label}</p>}
+                {g.items.map((n) => (
+                  <Link
+                    key={n.href}
+                    href={n.href}
+                    aria-current={active(n.href) ? "page" : undefined}
+                    className={`flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-[14px] font-medium transition ${
+                      active(n.href)
+                        ? "bg-white text-brand shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_8px_20px_-12px_rgba(22,27,74,0.35)]"
+                        : "text-muted hover:bg-white/55 hover:text-ink"
+                    }`}
+                  >
+                    <Icon>{n.icon}</Icon>
+                    {n.label}
+                  </Link>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="mt-auto rounded-2xl bg-white/50 p-3 text-sm">
@@ -74,14 +118,37 @@ export default function AppShell({ email, children }: { email: string | null; ch
 
       <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">{children}</main>
 
-      <nav
-        className="no-print glass-strong fixed inset-x-3 bottom-3 z-20 grid grid-cols-7 rounded-[22px] px-1 lg:hidden"
-        aria-label="Main"
-      >
-        {NAV.map((n) => (
+      {moreOpen && (
+        <div className="no-print fixed inset-0 z-30 lg:hidden" onClick={() => setMoreOpen(false)}>
+          <div className="absolute inset-0 bg-ink/20" />
+          <nav
+            id="more-menu"
+            aria-label="More"
+            className="glass-strong absolute inset-x-3 bottom-[86px] grid grid-cols-3 gap-1 rounded-[22px] p-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {MORE.map((n) => (
+              <Link
+                key={n.href}
+                href={n.href}
+                onClick={() => setMoreOpen(false)}
+                aria-current={active(n.href) ? "page" : undefined}
+                className={`flex flex-col items-center gap-1.5 rounded-2xl py-3.5 text-xs font-medium ${active(n.href) ? "bg-white text-brand" : "text-ink/80 hover:bg-white/60"}`}
+              >
+                <Icon>{n.icon}</Icon>
+                {n.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      )}
+
+      <nav className="no-print glass-strong fixed inset-x-3 bottom-3 z-30 grid grid-cols-5 rounded-[22px] px-1 lg:hidden" aria-label="Main">
+        {TABS.map((n) => (
           <Link
             key={n.href}
             href={n.href}
+            onClick={() => setMoreOpen(false)}
             aria-current={active(n.href) ? "page" : undefined}
             className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${active(n.href) ? "text-brand" : "text-muted"}`}
           >
@@ -89,6 +156,16 @@ export default function AppShell({ email, children }: { email: string | null; ch
             {n.label}
           </Link>
         ))}
+        <button
+          type="button"
+          aria-expanded={moreOpen}
+          aria-controls="more-menu"
+          onClick={() => setMoreOpen((o) => !o)}
+          className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${moreOpen || moreActive ? "text-brand" : "text-muted"}`}
+        >
+          <Icon>{I.more}</Icon>
+          More
+        </button>
       </nav>
     </div>
   );

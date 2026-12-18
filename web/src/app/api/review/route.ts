@@ -1,4 +1,5 @@
 import { reviewInput } from "@/lib/data";
+import { overLimit } from "@/lib/limit";
 import type { ReviewRow } from "@/lib/db";
 import { buildReview, reviewBasis } from "@/lib/review";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
@@ -11,6 +12,8 @@ import { createAdminClient, requireUser } from "@/lib/supabase/server";
 export async function POST() {
   const auth = await requireUser();
   if (auth.error) return auth.error;
+  const limited = overLimit(auth.user.id, "review");
+  if (limited) return limited;
   const { user, supabase } = auth;
 
   const input = await reviewInput(supabase, user.id);

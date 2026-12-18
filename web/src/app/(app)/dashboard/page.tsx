@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, ButtonLink, Card, PageHeader, RadarChart, ScoreRing, readinessAxes, scoreTone } from "@/components/ui";
-import { loadStudent, profileCompleteness, recentInterviews } from "@/lib/data";
-import { routeTrack } from "@/lib/aptitude";
-import { LEVEL_LABEL, TRACK_LABEL } from "@/lib/db";
+import { loadStudent, recentInterviews } from "@/lib/data";
+import { LEVEL_LABEL } from "@/lib/db";
 import { createClient, getUser } from "@/lib/supabase/server";
+import { loadPlan } from "@/lib/plan";
+import { TodayCard } from "@/components/PlanView";
 
 // Per-student page: reads the session cookie on every request, so navigation waits for the server (Cache Components).
 export const instant = false;
@@ -35,60 +36,56 @@ export default async function DashboardPage() {
   const user = await getUser();
   if (!user) redirect("/login");
   const supabase = await createClient();
-  const [{ profile, experiences, readiness }, interviews] = await Promise.all([loadStudent(supabase, user.id), recentInterviews(supabase, user.id, 8)]);
-  const done = profileCompleteness(profile, experiences);
+  const [{ profile, readiness }, interviews, plan, check] = await Promise.all([
+    loadStudent(supabase, user.id),
+    recentInterviews(supabase, user.id, 8),
+    loadPlan(supabase, user.id),
+    supabase.from("resume_checks").select("score").eq("user_id", user.id).maybeSingle(),
+  ]);
+  const resumeScore = (check.data?.score as number | undefined) ?? null;
   const first = profile?.full_name?.split(" ")[0] || "there";
   const apt = readiness?.aptitude ?? null;
   const dom = readiness?.domain ?? null;
   const diag = readiness?.diagnostic ?? apt;
   const iv = readiness?.interview_avg ?? null;
   const overall = diag == null && iv == null ? null : diag == null ? iv : iv == null ? diag : Math.round(0.4 * diag + 0.6 * iv);
-  const track = readiness?.track || routeTrack(profile?.target_role ?? "", profile?.stream ?? "", profile?.branch ?? "");
   const level = (readiness?.interview_level ?? 2) as 1 | 2 | 3;
-
-  const steps = [
-    { label: "Build your profile", sub: done.percent === 100 ? "Complete" : `${done.percent}% · add ${done.missing.slice(0, 2).join(", ")}`, ok: done.percent >= 80, href: "/profile" },
-    { label: "Stage 1 · General aptitude", sub: apt == null ? "20 adaptive questions, about 15 minutes" : `Scored ${apt}`, ok: apt != null, href: "/aptitude" },
-    { label: `Stage 2 · ${TRACK_LABEL[track]}`, sub: dom == null ? "8 questions routed to your target role" : `Scored ${dom}`, ok: dom != null, href: "/aptitude" },
-    { label: "Stage 3 · Voice interview", sub: interviews.length ? `${interviews.length} done` : "15 minutes with Emma", ok: interviews.length > 0, href: "/interview" },
-  ];
-  const nextStep = steps.find((s) => !s.ok);
 
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="Dashboard"
         title={`Hi ${first}`}
-        action={<ButtonLink href={nextStep?.href ?? "/interview"}>{nextStep ? nextStep.label : "Start a voice interview"}</ButtonLink>}
+        action={<ButtonLink href="/plan" variant="secondary">See my plan</ButtonLink>}
       >
         {profile?.target_role ? `Preparing for ${profile.target_role}${profile.company_type !== "any" ? ` at ${profile.company_type} companies` : ""}.` : "Your placement readiness at a glance."}
       </PageHeader>
 
-      {nextStep && (
-        <Card>
-          <h2 className="text-[15px] font-semibold">Get started</h2>
-          <ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {steps.map((s, i) => (
-              <li key={s.label}>
-                <Link
-                  href={s.href}
-                  className={`flex h-full items-start gap-3 rounded-2xl border p-4 transition ${s === nextStep ? "border-brand/25 bg-white shadow-[0_12px_28px_-18px_rgba(51,64,196,0.55)]" : "border-white/80 bg-white/45 hover:bg-white/75"}`}
-                >
-                  <span
-                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-full font-mono text-xs ${s.ok ? "bg-ok text-white" : s === nextStep ? "bg-brand text-white" : "bg-ink/[0.06] text-muted"}`}
-                  >
-                    {s.ok ? "✓" : i + 1}
-                  </span>
-                  <span>
-                    <span className="block text-sm font-medium">{s.label}</span>
-                    <span className="mt-0.5 block text-xs text-muted">{s.sub}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      )}
+      <TodayCard step={plan.today} done={plan.done} total={plan.total} />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Link href="/plan" className="glass rounded-[22px] p-4 transition hover:bg-white/70">
+          <span className="text-xs text-muted">My plan</span>
+          <span className="mt-1 block font-medium">
+            {plan.done} of {plan.total} steps done
+          </span>
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-ink/[0.07]">
+            <span className="block h-full rounded-full bg-brand" style={{ width: `${plan.total ? Math.round((plan.done / plan.total) * 100) : 0}%` }} />
+          </span>
+        </Link>
+        <Link href="/dream-job" className="glass rounded-[22px] p-4 transition hover:bg-white/70">
+          <span className="text-xs text-muted">Dream job</span>
+          <span className="mt-1 block truncate font-medium">{plan.dream ? plan.dream.title : "Add the job you want"}</span>
+          <span className="mt-0.5 block text-xs text-muted">
+            {plan.gap ? `${plan.gap.skillMatch}% skill match${plan.dream?.company ? ` · ${plan.dream.company}` : ""}` : "Paste a job description to aim your plan at it"}
+          </span>
+        </Link>
+        <Link href="/resume-check" className="glass rounded-[22px] p-4 transition hover:bg-white/70">
+          <span className="text-xs text-muted">Resume</span>
+          <span className="mt-1 block font-medium">{plan.gap?.checks.find((c) => c.label === "Resume check")?.value ?? resumeScore ?? "Not checked yet"}</span>
+          <span className="mt-0.5 block text-xs text-muted">See what to fix, in order</span>
+        </Link>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="flex flex-col items-center gap-3 text-center">

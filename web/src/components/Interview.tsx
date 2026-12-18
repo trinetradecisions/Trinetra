@@ -64,9 +64,22 @@ const ACK_LIKE = /^(ok(ay)?|hmm+|alright|right|fine|sure|got it|i see|mm-?hmm)[\
 const SIGN_OFF = /\b(that'?s it|that'?s all|that is all|i'?m done|i am done|that'?s my answer|that'?s about it|thank you|thanks)[\s.!]*$/i;
 const TRAILING = /\b(and|so|because|but|like|then|the|a|an|of|to|with|which|that|um+|uh+|basically|actually|also|is|was)$/i;
 
+/** A failed request; a 429 carries the server's own "please wait" message. */
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 async function post<T>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`${url} ${r.status}`);
+  if (!r.ok) {
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    throw new HttpError(r.status, r.status === 429 && j.error ? j.error : `${url} ${r.status}`);
+  }
   return (await r.json()) as T;
 }
 
@@ -122,6 +135,7 @@ export default function Interview({
   past,
   level,
   focus,
+  dreamJob = null,
   onDone,
   onQuit,
 }: {
@@ -129,6 +143,7 @@ export default function Interview({
   past: PastMemory | null;
   level: 1 | 2 | 3;
   focus: string[];
+  dreamJob?: { title: string; company: string } | null;
   onDone: (d: InterviewDone) => void;
   onQuit: () => void;
 }) {
@@ -720,7 +735,7 @@ export default function Interview({
     const micP = e.initMic();
     try {
       // Greet while the plan is generated (planning takes several seconds).
-      const planP = post<{ plan: PlannedQuestion[] }>("/api/interview/start", {});
+      const planP = post<{ plan: PlannedQuestion[] }>("/api/interview/start", dreamJob ? { dream: true } : {});
       planP.catch(() => {});
       const clipsP = new Promise<void>((r) => setTimeout(() => void loadClips().finally(r), 300));
       await say(greetingFor(profile, past));
@@ -754,9 +769,9 @@ export default function Interview({
       void clipsP;
       await askMain(0);
       await loop();
-    } catch {
+    } catch (err) {
       if (stopped.current) return;
-      setErrorMsg("Could not start the interview. Check your internet connection and try again.");
+      setErrorMsg(err instanceof HttpError && err.status === 429 ? err.message : "Could not start the interview. Check your internet connection and try again.");
       setPhase("error");
     }
   };
@@ -818,6 +833,15 @@ export default function Interview({
             </p>
           </div>
           <Card className="space-y-3 text-sm">
+            {dreamJob && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted">Practising for</span>
+                <span className="text-right font-medium">
+                  {dreamJob.title}
+                  {dreamJob.company ? ` at ${dreamJob.company}` : ""}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-muted">Difficulty</span>
               <Badge tone="violet">{LEVEL_LABEL[level]}</Badge>

@@ -8,7 +8,13 @@ import { Notice } from "./ui";
 import type { PastMemory, Profile, SavedInterview } from "@/lib/types";
 
 /** Runs one interview, then opens its saved report. */
-export default function InterviewRoom(props: { profile: Profile; past: PastMemory | null; level: 1 | 2 | 3; focus: string[] }) {
+export default function InterviewRoom(props: {
+  profile: Profile;
+  past: PastMemory | null;
+  level: 1 | 2 | 3;
+  focus: string[];
+  dreamJob?: { title: string; company: string } | null;
+}) {
   const router = useRouter();
   const [unsaved, setUnsaved] = useState<SavedInterview | null>(null);
   if (unsaved)
