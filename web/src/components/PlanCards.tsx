@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { PRODUCTS, TASTER, perInterview, type Product } from "@/lib/pricing";
+import { FREE_LIMITS, PRODUCTS, TASTER, perInterview, type Product } from "@/lib/pricing";
 import { Badge } from "./ui";
 
 /** The free tier and the four products, shared by /pricing (public) and /billing (signed in). */
@@ -12,8 +12,9 @@ export default function PlanCards({ action }: { action: (p: Product) => ReactNod
           <span className="font-display text-2xl font-medium">₹0</span>
         </div>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
-          The full diagnostic (general aptitude, domain test, game round), your dream job reading and skill gap, the weekly preparation plan, the
-          resume check with its fix list, your honest review, and a free {TASTER.minutes}-minute voice interview taster with Emma ({TASTER.questions} questions and a short report).
+          The full diagnostic (general aptitude, domain test, game round), the weekly preparation plan, your honest review, {FREE_LIMITS["target-job"]}{" "}
+          target job with its skill gap and plan, {FREE_LIMITS["resume-check"]} resume check with its fix list, and a free {TASTER.minutes}-minute voice
+          interview taster with Emma ({TASTER.questions} questions and a short report). Any pack adds more resume checks and up to 3 target jobs.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

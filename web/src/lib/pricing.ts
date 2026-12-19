@@ -44,6 +44,13 @@ export const productById = (id: string) => PRODUCTS.find((p) => p.id === id) ?? 
 export const FREE_INTERVIEWS = 1;
 export const TASTER = { questions: 3, followUps: 1, minutes: 5 };
 
+/**
+ * Free-plan limits, for good (owner decision 2026-12-19): 1 resume check and 1 target job (a job description read
+ * and turned into its own plan). A paid pack or pass removes them (lib/free-limits.ts, migration 11).
+ */
+export const FREE_LIMITS = { "resume-check": 1, "target-job": 1 } as const;
+export type LimitedFeature = keyof typeof FREE_LIMITS;
+
 /** Cost assumptions behind the prices (owner can change these). */
 export const COSTS = {
   /**

@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { AtsResult } from "@/lib/ats";
 import type { AtsIssue, KeywordResult } from "@/lib/ats-rules";
+import { FreeLimitNote, type Allow } from "./FreeLimit";
 import { Badge, Button, ButtonLink, Card, Field, Input, Meter, Notice, PageHeader, ScoreRing, Textarea } from "./ui";
 
 const MAX_ROLES = 3;
@@ -296,13 +297,17 @@ export default function AtsView({
   dream,
   useDream: useDreamFirst,
   last,
+  allow: allow0,
 }: {
   targetRole: string;
   saved: { name: string; at: string } | null;
   dream: { title: string; company: string } | null;
   useDream: boolean;
   last: AtsResult | null;
+  /** Free-plan resume checks left. */
+  allow: Allow;
 }) {
+  const [allow, setAllow] = useState<Allow>(allow0);
   const [roles, setRoles] = useState<string[]>(targetRole ? [targetRole] : [""]);
   const [jd, setJd] = useState("");
   const [forDream, setForDream] = useState(!!dream && useDreamFirst);
@@ -313,7 +318,8 @@ export default function AtsView({
   const fileRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
 
-  const canRun = !!(saved || file) && !busy;
+  const usedUp = !allow.unlimited && allow.left <= 0;
+  const canRun = !!(saved || file) && !busy && !usedUp;
 
   async function run(e: FormEvent) {
     e.preventDefault();
@@ -327,9 +333,14 @@ export default function AtsView({
       else fd.set("jd", jd.trim());
       if (file) fd.set("file", file);
       const r = await fetch("/api/ats", { method: "POST", body: fd });
-      const j = (await r.json().catch(() => ({}))) as { result?: AtsResult; error?: string };
+      const j = (await r.json().catch(() => ({}))) as { result?: AtsResult; error?: string; upgrade?: boolean };
+      if (j.upgrade) {
+        setAllow((a) => ({ ...a, left: 0 }));
+        return;
+      }
       if (!r.ok || !j.result) throw new Error(j.error ?? "The check failed. Please try again in a minute.");
       setResult(j.result);
+      if (!allow.unlimited && j.result.provider === "gemini") setAllow((a) => ({ ...a, left: Math.max(0, a.left - 1) }));
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (err) {
       setError((err as Error).message);
@@ -443,6 +454,7 @@ export default function AtsView({
               </Button>
               {busy && <span className="text-sm text-muted">About 10–20 seconds.</span>}
             </div>
+            <FreeLimitNote allow={allow} what={["resume check", "resume checks"]} more="Any interview pack unlocks more checks" />
           </div>
         </form>
       </Card>

@@ -50,7 +50,7 @@ const FAQ = [
   },
   {
     q: "Is it free?",
-    a: "The diagnostic, game round, dream-job skill gap, weekly plan, resume check and a 5-minute voice interview taster are free. Full 15-minute voice interviews come in one-time packs from ₹59, with no subscription or auto-debit.",
+    a: "The diagnostic, game round, weekly plan, one target job with its skill gap, one resume check and a 5-minute voice interview taster are free. Full 15-minute voice interviews come in one-time packs from ₹59, with no subscription or auto-debit.",
   },
   {
     q: "Is my resume safe?",

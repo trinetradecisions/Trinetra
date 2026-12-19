@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
+import { isAdminClaims } from "../admin-path";
 import { cache } from "react";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseConfigured } from "./env";
 
@@ -38,6 +39,8 @@ export function createAdminClient() {
 export interface SessionUser {
   id: string;
   email: string | null;
+  /** An admin (app_metadata.user_role = 'admin'): not held to free-plan limits. */
+  admin?: boolean;
 }
 
 /** The signed-in user, verified from the session token, or null. */
@@ -48,7 +51,7 @@ export const getUser = cache(async function getUser(): Promise<SessionUser | nul
   const { data } = await supabase.auth.getClaims();
   const c = data?.claims;
   if (!c?.sub) return null;
-  return { id: c.sub, email: typeof c.email === "string" ? c.email : null };
+  return { id: c.sub, email: typeof c.email === "string" ? c.email : null, admin: isAdminClaims(c) };
 });
 
 /** For API routes: the user plus a session client, or a ready-made 401 response. */
@@ -60,5 +63,5 @@ export async function requireUser(): Promise<
   const { data } = await supabase.auth.getClaims();
   const c = data?.claims;
   if (!c?.sub) return { error: Response.json({ error: "Please sign in." }, { status: 401 }) };
-  return { user: { id: c.sub, email: typeof c.email === "string" ? c.email : null }, supabase };
+  return { user: { id: c.sub, email: typeof c.email === "string" ? c.email : null, admin: isAdminClaims(c) }, supabase };
 }

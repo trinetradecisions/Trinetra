@@ -1,5 +1,6 @@
 import { meter } from "@/lib/meter";
 import { DAILY_LIMIT, DREAM_SELECT, MAX_JD, MIN_JD, analyseJd, normaliseJd } from "@/lib/dream-job";
+import { allowance, countUse, limitReached } from "@/lib/free-limits";
 import { overLimit } from "@/lib/limit";
 import { MAX_RESUME_BYTES, checkPdf, extractPdfText } from "@/lib/resume";
 import { createAdminClient, requireUser } from "@/lib/supabase/server";
@@ -59,6 +60,8 @@ export async function POST(req: Request) {
   }
   if ((count ?? 0) >= DAILY_LIMIT)
     return Response.json({ error: `You have added ${DAILY_LIMIT} job descriptions today. Please come back tomorrow.` }, { status: 429 });
+  const allowed = await allowance(admin, user, "target-job");
+  if (!allowed.unlimited && allowed.left <= 0) return limitReached("target-job");
   const { count: targets } = await admin.from("dream_jobs").select("id", { count: "exact", head: true }).eq("user_id", user.id);
   if ((targets ?? 0) >= MAX_TARGETS)
     return Response.json(
@@ -84,6 +87,8 @@ export async function POST(req: Request) {
     return Response.json({ error: "Could not save this job. Please try again." }, { status: 500 });
   }
 
+  // A free use is spent only by a full AI reading (a "rules" reading asks the student to add the job again later).
+  if (provider !== "rules") await countUse(admin, user.id, "target-job");
   // A fresh track: the student builds this job's plan from the questionnaire.
   if (parked) await admin.from("prep_plans").delete().eq("user_id", user.id);
 

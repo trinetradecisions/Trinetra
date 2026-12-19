@@ -11,7 +11,7 @@ const MAX = 3;
  * The student's target jobs as tabs: each job is its own track (plan, interview date, ticked tasks). Tapping another
  * job switches the whole app to it: plan, today's step, resume check and mock interviews follow the active job.
  */
-export default function TrackSwitcher({ tracks }: { tracks: Track[] }) {
+export default function TrackSwitcher({ tracks, canAdd = true }: { tracks: Track[]; canAdd?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -35,7 +35,7 @@ export default function TrackSwitcher({ tracks }: { tracks: Track[] }) {
         <p className="text-xs font-medium text-muted">
           Preparing for {tracks.length} {tracks.length === 1 ? "job" : "jobs"} · each has its own plan
         </p>
-        {tracks.length < MAX && (
+        {tracks.length < MAX && canAdd && (
           <Link href="/dream-job?add=1" className="text-xs font-semibold text-brand">
             + Add a target job
           </Link>

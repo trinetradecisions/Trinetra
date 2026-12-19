@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { DreamJob, Gap } from "@/lib/dream-job";
+import { FreeLimitNote, type Allow } from "./FreeLimit";
 import { Badge, Button, ButtonLink, Card, Field, Input, Notice, PageHeader, ScoreRing, Textarea, scoreTone } from "./ui";
 
 interface Saved {
@@ -26,6 +27,7 @@ export default function DreamJobView({
   saved,
   targetRole,
   startAdding = false,
+  allow,
 }: {
   available: boolean;
   active: DreamJob | null;
@@ -34,13 +36,30 @@ export default function DreamJobView({
   targetRole: string;
   /** Opened from "+ Add a target job". */
   startAdding?: boolean;
+  /** Free-plan target jobs left. */
+  allow: Allow;
 }) {
-  const [adding, setAdding] = useState(!active || (startAdding && saved.length < MAX_TARGETS));
-  if (adding || !active || !gap) return <AddJob available={available} canCancel={!!active} onCancel={() => setAdding(false)} targetRole={targetRole} />;
-  return <Report job={active} gap={gap} saved={saved} onAdd={() => setAdding(true)} />;
+  const canAdd = saved.length < MAX_TARGETS && (allow.unlimited || allow.left > 0);
+  const [adding, setAdding] = useState(!active || (startAdding && canAdd));
+  if (adding || !active || !gap) return <AddJob available={available} canCancel={!!active} onCancel={() => setAdding(false)} targetRole={targetRole} allow={allow} />;
+  return <Report job={active} gap={gap} saved={saved} onAdd={() => setAdding(true)} canAdd={canAdd} allow={allow} />;
 }
 
-function AddJob({ available, canCancel, onCancel, targetRole }: { available: boolean; canCancel: boolean; onCancel: () => void; targetRole: string }) {
+function AddJob({
+  available,
+  canCancel,
+  onCancel,
+  targetRole,
+  allow: allow0,
+}: {
+  available: boolean;
+  canCancel: boolean;
+  onCancel: () => void;
+  targetRole: string;
+  allow: Allow;
+}) {
+  const [allow, setAllow] = useState<Allow>(allow0);
+  const usedUp = !allow.unlimited && allow.left <= 0;
   const router = useRouter();
   const [jd, setJd] = useState("");
   const [title, setTitle] = useState("");
@@ -66,6 +85,10 @@ function AddJob({ available, canCancel, onCancel, targetRole }: { available: boo
     try {
       const r = await fetch("/api/dream-job", { method: "POST", body: form });
       const j = await r.json().catch(() => ({}));
+      if (j.upgrade) {
+        setAllow((a) => ({ ...a, left: 0 }));
+        return;
+      }
       if (!r.ok) throw new Error(j.error || "Something went wrong. Please try again.");
       router.refresh();
       onCancel();
@@ -128,7 +151,8 @@ function AddJob({ available, canCancel, onCancel, targetRole }: { available: boo
             <Input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="e.g. Infosys" />
           </Field>
           {error && <Notice tone="bad">{error}</Notice>}
-          <Button type="submit" disabled={busy || !available} className="w-full">
+          <FreeLimitNote allow={allow} what={["target job", "target jobs"]} more="Any interview pack lets you prepare for up to 3 jobs" />
+          <Button type="submit" disabled={busy || !available || usedUp} className="w-full">
             {busy ? "Reading the job description…" : "Read this job"}
           </Button>
           <p className="text-xs text-muted">Takes about 15 seconds. We only read what the job description says; nothing is sent to the company.</p>
@@ -138,7 +162,21 @@ function AddJob({ available, canCancel, onCancel, targetRole }: { available: boo
   );
 }
 
-function Report({ job, gap, saved, onAdd }: { job: DreamJob; gap: Gap; saved: Saved[]; onAdd: () => void }) {
+function Report({
+  job,
+  gap,
+  saved,
+  onAdd,
+  canAdd,
+  allow,
+}: {
+  job: DreamJob;
+  gap: Gap;
+  saved: Saved[];
+  onAdd: () => void;
+  canAdd: boolean;
+  allow: Allow;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -162,7 +200,7 @@ function Report({ job, gap, saved, onAdd }: { job: DreamJob; gap: Gap; saved: Sa
         action={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/plan">See my plan</ButtonLink>
-            {saved.length < MAX_TARGETS && (
+            {canAdd && (
               <Button variant="secondary" onClick={onAdd}>
                 Add a target job ({saved.length} of {MAX_TARGETS})
               </Button>
@@ -312,6 +350,9 @@ function Report({ job, gap, saved, onAdd }: { job: DreamJob; gap: Gap; saved: Sa
               interviews to that job; your progress on the others is kept.
             </p>
           </div>
+          {!canAdd && saved.length < MAX_TARGETS && (
+            <FreeLimitNote allow={allow} what={["target job", "target jobs"]} more="Any interview pack lets you prepare for up to 3 jobs" />
+          )}
           <ul className="divide-y divide-line">
             {saved.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">

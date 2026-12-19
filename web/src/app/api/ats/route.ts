@@ -1,5 +1,6 @@
 import { meter } from "@/lib/meter";
 import { MAX_JD, MAX_ROLES, runAts } from "@/lib/ats";
+import { allowance, countUse, limitReached } from "@/lib/free-limits";
 import { overLimit } from "@/lib/limit";
 import { reviewInput } from "@/lib/data";
 import { activeDreamJob } from "@/lib/dream-job";
@@ -13,6 +14,7 @@ import { createAdminClient, requireUser } from "@/lib/supabase/server";
  *   dream  "1" to check against the active dream job's JD instead (read on the server)
  *   file   a PDF to check (optional). It is read in memory and NOT stored. Without it, the latest uploaded resume is used.
  * The result (without the resume's text) is saved as the student's latest check, for the plan and the dream job page.
+ * Free students get FREE_LIMITS["resume-check"] checks (lib/free-limits.ts); a paid pack or pass removes the limit.
  */
 export async function POST(req: Request) {
   const auth = await requireUser();
@@ -21,6 +23,9 @@ export async function POST(req: Request) {
   const limited = overLimit(auth.user.id, "ats");
   if (limited) return limited;
   const { user, supabase } = auth;
+  const admin0 = createAdminClient();
+  const allowed = await allowance(admin0, user, "resume-check");
+  if (!allowed.unlimited && allowed.left <= 0) return limitReached("resume-check");
 
   let form: FormData;
   try {
@@ -85,8 +90,10 @@ export async function POST(req: Request) {
   const result = await runAts({ text, pages: pages || 1, roles, jd, jdLabel, input, source });
   console.info(`[ats] ${result.provider} check in ${Date.now() - t0} ms, score ${result.score}`);
 
+  // A free check is spent only by a full AI check (the offline one, when the AI is busy, is not counted).
+  if (result.provider === "gemini") await countUse(admin0, user.id, "resume-check");
   // Save it (minus the plain-text preview of the resume). A missing table only means it is not saved yet.
-  const { error: saveErr } = await createAdminClient()
+  const { error: saveErr } = await admin0
     .from("resume_checks")
     .upsert({ user_id: user.id, result: { ...result, read: { ...result.read, preview: "" } }, score: result.score, dream_job_id: dreamId, checked_at: result.checkedAt });
   if (saveErr) console.warn("[ats] could not save the check:", saveErr.message);
