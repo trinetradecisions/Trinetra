@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import AtsView from "@/components/AtsView";
 import type { AtsResult } from "@/lib/ats";
+import { paymentsEnabled } from "@/lib/credits";
 import { allowance } from "@/lib/free-limits";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
 
@@ -31,7 +32,7 @@ export default async function ResumeCheckPage(props: PageProps<"/resume-check">)
       dream={job}
       useDream={params.for === "dream" || !!job}
       last={(last.data?.result as AtsResult | undefined) ?? null}
-      allow={{ unlimited: allow.unlimited, left: allow.left, limit: allow.limit }}
+      allow={{ unlimited: allow.unlimited, left: allow.left, limit: allow.limit, canBuy: paymentsEnabled() }}
     />
   );
 }

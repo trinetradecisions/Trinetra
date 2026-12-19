@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import DreamJobView from "@/components/DreamJobView";
 import { loadStudent } from "@/lib/data";
 import { gapFor, type DreamJob } from "@/lib/dream-job";
+import { paymentsEnabled } from "@/lib/credits";
 import { allowance } from "@/lib/free-limits";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
 
@@ -35,7 +36,7 @@ export default async function DreamJobPage({ searchParams }: PageProps<"/dream-j
       saved={list.map((j) => ({ id: j.id, title: j.title, company: j.company, created_at: j.created_at, is_active: j.is_active }))}
       targetRole={student.profile?.target_role ?? ""}
       startAdding={add}
-      allow={{ unlimited: allow.unlimited, left: allow.left, limit: allow.limit }}
+      allow={{ unlimited: allow.unlimited, left: allow.left, limit: allow.limit, canBuy: paymentsEnabled() }}
     />
   );
 }
