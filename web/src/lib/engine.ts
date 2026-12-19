@@ -149,9 +149,38 @@ export function offlinePlan(p: Profile): PlannedQuestion[] {
     const c = shuffle(CODING_BANK)[0];
     plan.push({ id: "code0", kind: "coding", topic: "Coding", q: c.q, source: p.skills ? "Programming skills you listed" : "Software track", key_points: c.key_points });
   }
-  const behav = shuffle(BANK.filter((q) => q.kind === "hr" && ["Teamwork", "Failure", "Pressure", "Learning"].includes(q.topic)))[0];
-  if (behav)
+  // Non-software students have few bank topics: ask about their own field from the profile, so the plan is never thin.
+  if (k < 2) {
+    const field = p.branch || p.degree || "your course";
+    const role = p.targetRole || "the job you want";
+    plan.push({
+      id: "field0",
+      kind: "fundamental",
+      topic: field,
+      q: `Which concept from ${field} do you think is most useful for a ${role} role, and why?`,
+      source: `Your branch: ${field}`,
+      key_points: ["names one specific concept", "explains it simply", "links it to real work in the role", "gives an example"],
+    });
+    if (p.skills.trim()) {
+      const skill = p.skills.split(/[,;\n]/)[0].trim();
+      plan.push({
+        id: "skill0",
+        kind: "skill",
+        topic: skill,
+        q: `You listed ${skill}. Can you tell me about a time you actually used it, and what you did?`,
+        source: `Skill: ${skill}`,
+        key_points: ["a real situation", "what they did themselves", "the result", "what they learnt"],
+      });
+    }
+  }
+  const hr = shuffle(BANK.filter((q) => q.kind === "hr" && ["Teamwork", "Failure", "Pressure", "Learning", "Leadership"].includes(q.topic)));
+  for (const behav of hr.slice(0, 2))
     plan.push({ id: behav.id, kind: "behavioural", topic: behav.topic, q: behav.q, source: "Behavioural check", key_points: behav.key_points });
+  // Top up to 8 with motivation questions.
+  for (const q of shuffle(BANK.filter((x) => x.kind === "hr" && ["Motivation", "Career goals", "Why hire you", "Strengths"].includes(x.topic)))) {
+    if (plan.length >= 8) break;
+    plan.push({ id: q.id, kind: "behavioural", topic: q.topic, q: q.q, source: "Standard HR question", key_points: q.key_points });
+  }
   return plan.slice(0, 9);
 }
 
@@ -240,13 +269,22 @@ Rules:
 - Do not repeat any of these earlier questions: ${(past?.askedQuestions ?? []).slice(0, 25).join(" | ") || "none"}.
 Return JSON {"questions":[{"kind":string,"topic":string,"q":string,"source":string,"key_points":string[]}]}.`,
       `${profileText(p)}\n\nQuestion bank you may draw from:\n${bankSample || "(none)"}`,
-      { tier: "plan", temperature: 0.7 },
+      // The plan is written while Emma greets the student: start a second model if the first is slow (seen at 20 s
+      // under load in the test bench), rather than waiting and falling back to the short rule-based plan.
+      { tier: "plan", temperature: 0.7, hedgeMs: 6000, timeoutMs: 15_000 },
     );
     const plan: PlannedQuestion[] = [];
+    const perSource = new Map<string, number>();
     (out.questions ?? []).forEach((q, i) => {
       const text = typeof q.q === "string" ? q.q.trim() : "";
       const source = typeof q.source === "string" ? q.source.trim() : "";
       if (text.length < 8 || text.length > 300 || !source) return;
+      // At most 2 questions on one project or internship (the model sometimes asks 3 on a single internship).
+      if (q.kind === "project") {
+        const n = (perSource.get(source.toLowerCase()) ?? 0) + 1;
+        perSource.set(source.toLowerCase(), n);
+        if (n > 2) return;
+      }
       plan.push({
         id: `g${i}`,
         kind: KINDS.includes(q.kind as QuestionKind) ? (q.kind as QuestionKind) : "skill",
@@ -327,6 +365,24 @@ function offlineNext(input: NextInput): NextOutput {
 
 const isGiveUp = (a: string) => !a.trim() || (SKIP.test(a) && a.trim().split(/\s+/).length < 15);
 
+/**
+ * The bridge before the next question: never a question (the model sometimes puts the next question in it, so the
+ * student would hear it twice), and short. Keeps whole sentences: the first plus the hand-over sentence if both fit in
+ * 18 words, else just the hand-over.
+ */
+export function trimBridge(say: string): string {
+  const sentences = (say.match(/[^.!?]+[.!?]*/g) ?? []).map((s) => s.trim()).filter(Boolean).filter((s) => !s.endsWith("?"));
+  if (!sentences.length) return "";
+  const n = (s: string) => s.split(/\s+/).length;
+  // The sentence that hands over to the next topic ("Let's talk about your internship now.") matters most after the first.
+  const handover = sentences.slice(1).find((s) => /\b(let'?s|now|move on|moving|next|talk about|turn to)\b/i.test(s)) ?? sentences[1];
+  const out = [sentences[0]];
+  if (handover && n(sentences[0]) + n(handover) <= 18) out.push(handover);
+  else if (handover && /\b(let'?s|talk about|move on|turn to)\b/i.test(handover) && n(handover) <= 12) out.splice(0, 1, handover);
+  const joined = out.join(" ");
+  return n(joined) <= 20 ? joined : joined.split(/\s+/).slice(0, 16).join(" ").replace(/[,;:]$/, "") + ".";
+}
+
 /** Skipped or "I don't know": no follow-up, mark it, and leave the whole topic. */
 function skipOut(input: NextInput, notes: Notes): NextOutput {
   const label = `${input.turn.topic} (skipped)`;
@@ -355,12 +411,12 @@ You are in the middle of a live spoken interview. The candidate just answered. D
 Actions:
 - "repeat": they asked you to repeat the question or did not hear it. "question" = the same question, said a little more simply.
 - "clarify": they asked what you mean or asked about a term. "say" = a one-line clarification, "question" = the question rephrased simply.
-- "follow_up": ask ONE follow-up when the answer was vague, missed something important, made a claim worth probing (a technology, a number, "I led the team"), or was wrong (then probe gently, e.g. "You said TCP is connectionless... are you sure?"). Never on a complete, clear answer. Never on ground already asked about (see "Already asked"), even reworded: if the only follow-up you can think of circles back to the same point, choose "next".${input.level === 3 ? " At this Stretch level, a good follow-up probes a trade-off, an edge case or the reason behind a choice." : input.level === 1 ? " At this Foundation level, keep follow-ups simple: ask for an example or what one part does." : ""}${mustMoveOn ? " NOT ALLOWED NOW: follow-up limit reached." : ""}
-- "next": move on. Use this if they said they don't know, want to skip, or the answer was complete.
+- "follow_up": ask ONE follow-up when the answer was vague or generic (no specific example, no "how", no part they did themselves: then ask for exactly that), missed something important, made a claim worth probing (a technology, a number, "I led the team"), or was wrong (then probe gently, e.g. "You said TCP is connectionless... are you sure?"). Never on a complete, clear answer. Never on ground already asked about (see "Already asked"), even reworded: if the only follow-up you can think of circles back to the same point, choose "next".${input.level === 3 ? " At this Stretch level, a good follow-up probes a trade-off, an edge case or the reason behind a choice." : input.level === 1 ? " At this Foundation level, keep follow-ups simple: ask for an example or what one part does." : ""}${mustMoveOn ? " NOT ALLOWED NOW: follow-up limit reached." : ""}
+- "next": move on. Use this if they said they don't know, want to skip, or the answer was complete and specific. A vague answer is NOT complete: follow up on it if follow-ups are allowed (the introduction too, if it gave nothing specific).
 "drop_topic": true if they could not answer or clearly did not want to talk about this topic (then you must NOT come back to it), else false.
 "say" (spoken first, before the question):
 - For follow_up: usually a short, human recap of what THEY said, under 14 words, in their own key words ("Oh okay, so you handled the login and search part yourself."). Sometimes just a reaction ("I see.", "Hmm, interesting."). Only facts they actually said.
-- For next: a short, natural bridge under 14 words that picks up ONE specific thing they just said (their words) and leads to the next topic, naming it from their profile (${nextQuestion ? `next topic: ${nextQuestion.topic}; it comes from: ${nextQuestion.source || nextQuestion.topic}` : "this was the last question; say a warm closing line instead"}). Example: "Okay, makes sense. Let's talk about your internship now." Never say the next question itself.${first ? ` You may use their name "${first}" once in a while, not every time.` : ""}
+- For next: ONE short sentence, under 12 words, that picks up ONE specific thing they just said (their words) and names the next topic from their profile (${nextQuestion ? `next topic: ${nextQuestion.topic}; it comes from: ${nextQuestion.source || nextQuestion.topic}` : "this was the last question; say a warm closing line instead"}). Example: "Okay, makes sense. Let's talk about your internship now." Never say the next question itself, and never ask anything in "say".${first ? ` Use their name "${first}" rarely: at most once every few turns.` : ""}
 - No praise words. No judgement of the answer. No teaching.
 "next_question" (only for "next", else null): ${nextQuestion ? `the planned next question (below), reworded so it follows on naturally from this answer, like a person would ("Since you used Firebase there, ..."). Keep its topic and what it asks exactly; one sentence, max 25 words. null if there is no natural link.` : "null."}
 "question": the follow-up / repeated / clarified question: one spoken sentence, max 25 words, built ONLY on what they just said (their own words) or their profile. Never bring in a technology or concept they did not mention. Never ask about a topic marked (skipped) in the notepad. null for "next".
@@ -388,6 +444,7 @@ Follow-ups used on this question: ${followUpsThisQ}, in total: ${followUpsTotal}
     if (action !== "next" && !question) action = "next";
     if (action === "next") question = null;
     let say = (typeof out.say === "string" ? out.say.trim() : "").slice(0, 200);
+    if (action === "next") say = trimBridge(say);
     if (!say || PRAISE.test(say)) say = pick(ACKS);
     if (question && PRAISE.test(question)) question = question.replace(PRAISE, "").trim();
     const drop = action === "next" && out.drop_topic === true;
@@ -506,7 +563,8 @@ Metrics: ${metrics[i]?.words ?? 0} words, ${metrics[i]?.wpm ?? "n/a"} wpm${d ? `
           })
           .join("\n\n")}`,
         // Flash-Lite with some thinking: about ₹0.7 a report instead of about ₹4 on Flash (owner, 2026-12-18).
-        { tier: "plan", thinking: "low", timeoutMs: 45_000, temperature: 0.3 },
+        // Under load the first model can hang for the whole timeout (seen in the test bench): start a second one at 20 s.
+        { tier: "plan", thinking: "low", timeoutMs: 35_000, hedgeMs: 20_000, temperature: 0.3 },
       );
       provider = "gemini";
     } catch (e) {
@@ -579,7 +637,8 @@ function keywords(point: string): string[] {
     .filter((w) => w.length > 2 && !STOP.has(w));
 }
 
-function offlineReport(turns: Turn[], metrics: TurnMetrics[]): LlmReport {
+/** The rule-based scorer used when the AI is unavailable (exported for the test bench). */
+export function offlineReport(turns: Turn[], metrics: TurnMetrics[]): LlmReport {
   const scored = turns.map((t, i) => {
     const ans = ` ${t.answer.toLowerCase()} `;
     const hits = t.key_points.filter((pt) => {
@@ -591,9 +650,16 @@ function offlineReport(turns: Turn[], metrics: TurnMetrics[]): LlmReport {
     const coverage = t.key_points.length ? hits.length / t.key_points.length : 0;
     const m = metrics[i];
     const words = m?.words ?? 0;
-    const content = words === 0 ? 0 : Math.round(2 + coverage * 8);
+    // Spoken answers rarely repeat the key points' exact words, so content also credits substance: length, a concrete
+    // example or number, and staying on the question (calibrated in scripts/interview-eval.mts, 2026-12-19).
+    const onTopic = overlap(`${t.question} ${t.key_points.join(" ")}`, t.answer);
+    const example = /\b(for example|for instance|e\.g\.|in my project|in my internship|when i|we built|i built|i used|i handled|\d+)\b/i.test(t.answer);
+    const giveUp = isGiveUp(t.answer);
+    let content = words === 0 || giveUp ? Math.min(1, words) : Math.round(2 + coverage * 4 + (words >= 40 ? 1 : 0) + (words >= 80 ? 1 : 0) + (example ? 1 : 0) + Math.min(1, onTopic * 3));
+    if (!giveUp && words > 0 && onTopic < 0.1) content = Math.min(content, 3);
+    content = Math.max(0, Math.min(9, content));
     const connectors = (t.answer.match(/\b(first|second|then|because|for example|for instance|so|finally|result)\b/gi) ?? []).length;
-    const structure = words === 0 ? 0 : Math.min(10, Math.round(3 + Math.min(words, 120) / 30 + Math.min(connectors, 3)));
+    const structure = words === 0 || giveUp ? 0 : Math.min(8, Math.round(2 + Math.min(words, 100) / 25 + Math.min(connectors, 2) + (example ? 1 : 0)));
     const fillerRate = words ? ((m.fillerCount + (t.delivery?.fillers ?? 0)) / words) * 100 : 0;
     let communication = words === 0 ? 0 : 7 - Math.min(4, Math.round(fillerRate));
     if (m?.wpm && (m.wpm < 90 || m.wpm > 190)) communication -= 1;
@@ -611,7 +677,7 @@ function offlineReport(turns: Turn[], metrics: TurnMetrics[]): LlmReport {
   });
   return {
     turns: scored,
-    summary: "This is an offline estimate based on key-point coverage and speaking metrics. Add a Gemini API key for full AI feedback.",
+    summary: "The AI reviewer was busy, so this report is a quick estimate from the points you covered and how you spoke. Scores can be off by a point or two either way.",
     delivery_summary: "",
     top_fixes: [
       "Start every answer with a one-line direct answer, then explain.",
