@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SIGN_OFF } from "@/lib/brand";
 import { SITE_NAME } from "@/lib/site";
 import { ButtonLink, Logo } from "./ui";
 
@@ -14,6 +15,9 @@ export function SiteHeader() {
         <nav aria-label="Main" className="flex items-center gap-1 text-sm">
           <Link href="/placement-test" className="hidden rounded-full px-4 py-2 font-medium text-muted hover:text-ink md:inline-block">
             The test
+          </Link>
+          <Link href="/about" className="hidden rounded-full px-4 py-2 font-medium text-muted hover:text-ink lg:inline-block">
+            Our story
           </Link>
           <Link href="/pricing" className="hidden rounded-full px-4 py-2 font-medium text-muted hover:text-ink sm:inline-block">
             Pricing
@@ -31,7 +35,7 @@ export function SiteHeader() {
 const LINKS: [string, string][] = [
   ["/placement-test", "About the test"],
   ["/pricing", "Pricing"],
-  ["/about", "About us"],
+  ["/about", "Our story"],
   ["/contact", "Contact"],
   ["/terms", "Terms"],
   ["/privacy", "Privacy"],
@@ -45,6 +49,7 @@ export function SiteFooter() {
       <div className="flex flex-col gap-5 border-t border-line pt-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
           <Logo />
+          <p className="font-display text-sm font-medium text-ink">{SIGN_OFF}</p>
           <p className="max-w-xs text-xs">A practice tool: scores are guidance, not a hiring decision.</p>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-2 sm:grid-cols-4">

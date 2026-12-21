@@ -3,7 +3,7 @@ import { MARK_LEFT, MARK_RIGHT, MARK_TOP } from "@/components/ui";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 
 // Open Graph / Twitter card for every public page (built once at build time, cached).
-export const alt = `${SITE_NAME}: ${SITE_TAGLINE}. Adaptive aptitude test, role-based domain assessment and AI voice mock interviews.`;
+export const alt = `${SITE_NAME}: ${SITE_TAGLINE} Adaptive aptitude test, role-based domain assessment and AI voice mock interviews.`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -35,8 +35,8 @@ export default function OpengraphImage() {
           <div style={{ fontSize: 34, fontWeight: 700, letterSpacing: 6 }}>{SITE_NAME}</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.04, maxWidth: 980, letterSpacing: -2 }}>See where you stand. Walk in ready.</div>
-          <div style={{ fontSize: 28, color: "#5b6185" }}>{`${SITE_TAGLINE}, for every graduate.`}</div>
+          <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.04, maxWidth: 980, letterSpacing: -2 }}>{SITE_TAGLINE}</div>
+          <div style={{ fontSize: 28, color: "#5b6185" }}>Aptitude, your domain and a spoken interview with Emma, for every graduate.</div>
         </div>
         <div style={{ display: "flex", gap: 16 }}>
           {STAGES.map((s, i) => (

@@ -89,6 +89,8 @@ summary,
 body {
   color: var(--ink);
   background: transparent;
+  /* 3D chips and glows may poke past the edge; clip (not hidden) so sticky headers still work. */
+  overflow-x: clip;
 }
 /* The light sits on its own fixed layer: "background-attachment: fixed" is ignored on iPhones and repaints on every
    scroll on Android, which made scrolling heavy on budget phones. */

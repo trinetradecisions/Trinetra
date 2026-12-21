@@ -8,9 +8,9 @@ export const SITE_URL = (
   (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3107")
 ).replace(/\/$/, "");
 export const SITE_NAME = "TRINETRA";
-export const SITE_TAGLINE = "See where you stand for placements";
+export { TAGLINE as SITE_TAGLINE } from "./brand";
 export const SITE_DESCRIPTION =
-  "Free placement preparation for engineering, business, commerce, arts and science graduates: an adaptive aptitude and situational judgement test, a domain assessment routed to your target role, and AI voice mock interviews with honest feedback.";
+  "See where you stand for placements, then walk in ready. For engineering, business, commerce, arts and science graduates: a free adaptive aptitude and situational judgement test, a domain test for your target role, and spoken mock interviews with Emma, built from your own resume, with honest feedback.";
 
 /** Public, indexable pages (everything else is behind sign-in and marked noindex). */
 export const PUBLIC_PATHS = ["/", "/placement-test"] as const;

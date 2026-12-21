@@ -3,6 +3,7 @@ import { SiteFooter, SiteHeader } from "@/components/PublicShell";
 import JsonLd from "@/components/JsonLd";
 import { Badge, ButtonLink, RadarChart } from "@/components/ui";
 import { STREAM_LABEL, TRACK_LABEL, TRACKS } from "@/lib/db";
+import { STORY, TAGLINE, VALUES } from "@/lib/brand";
 import { ORGANIZATION, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 /*
@@ -101,7 +102,7 @@ export default function Landing() {
         <section aria-labelledby="hero-title" className="grid items-center gap-12 pt-16 pb-20 sm:pt-24 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
           <div>
             <h1 id="hero-title" className="text-[2.6rem] leading-[1.04] font-medium text-ink sm:text-[4.1rem]">
-              See where you stand. Walk in ready.
+              {TAGLINE}
             </h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-muted">
               A placement diagnostic and voice mock interviewer for every graduate. Find your level in aptitude and your target role, then
@@ -159,6 +160,20 @@ export default function Landing() {
               </span>
             </div>
             <p className="mt-4 text-center text-xs text-muted">An example readiness profile</p>
+          </div>
+        </section>
+
+        {/* The brand story in short (full version on /about). */}
+        <section aria-labelledby="story-title" className="grid gap-6 border-t border-ink/10 py-14 lg:grid-cols-[1fr_1.6fr] lg:gap-12">
+          <h2 id="story-title" className="font-display text-3xl leading-tight font-medium sm:text-[2.6rem]">
+            Why TRINETRA exists
+          </h2>
+          <div className="space-y-5 text-lg leading-relaxed text-ink/85">
+            <p>{STORY.problem}</p>
+            <p className="font-medium text-ink">{STORY.promiseShort}</p>
+            <Link href="/about" className="inline-block text-base font-semibold text-brand hover:underline">
+              Read our story
+            </Link>
           </div>
         </section>
 
@@ -262,6 +277,21 @@ export default function Landing() {
               ))}
             </ul>
           </div>
+        </section>
+
+        {/* Brand values as promises a student can hold us to. */}
+        <section aria-labelledby="values-title" className="py-14">
+          <h2 id="values-title" className="max-w-2xl font-display text-3xl leading-tight font-medium sm:text-[2.6rem]">
+            What you can hold us to
+          </h2>
+          <ul className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+            {VALUES.map((v) => (
+              <li key={v.title} className="border-t border-ink/10 pt-5">
+                <h3 className="font-display text-lg font-medium">{v.title}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-muted">{v.body}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         {/* FAQ */}
