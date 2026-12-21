@@ -76,6 +76,8 @@ sophistication medium (calm and premium, not flashy), excitement low (no hype), 
 | Plain | "Find your level in 25 minutes." | "Leverage AI-powered insights to unlock your potential." |
 | Specific | "Say the number, then how you measured it." | "Improve your communication skills." |
 
+**Crisp, no self-praise** (owner, 2026-12-21): say what a feature does in one plain sentence and let the student judge it. No "the way a good interviewer does", "world-class", "kind enough that you will want to…".
+
 **Tone by moment:** first visit: welcoming and short. Taking a test: quiet, minimal words. A low score: honest first, then the
 next step, never alarm. A good score: brief credit, then the next stretch. Payment: exact amounts, no pressure, no false
 urgency. Errors: say what happened and what to do; no apologies, no vagueness.
@@ -90,7 +92,8 @@ Emma is TRINETRA's interviewer, a sub-character inside the master brand (an endo
 soft-spoken, unhurried, warm; she listens fully, recaps before a follow-up, never interrupts and never cuts an answer short.
 She is a coach in an interviewer's chair: firm enough to probe, kind enough that the student wants to try again. On screen
 she is the orb (lapis when speaking, jade when listening, violet when thinking). Copy refers to her by name ("Emma is
-listening"), never as "the bot" or "the AI".
+listening"), never as "the bot" or "the AI". Public copy about her stays short and factual: *Emma is the interviewer. She asks about
+your own resume, lets you finish, and follows up on what you said.*
 
 ## 7. Brand architecture and naming
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicPage, Section } from "@/components/PublicShell";
-import { POLICIES_UPDATED, SELLER } from "@/lib/seller";
+import { POLICIES_UPDATED, SELLER, sellerLine } from "@/lib/seller";
 import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Terms of use", alternates: { canonical: "/terms" } };
@@ -11,7 +11,7 @@ export default function TermsPage() {
     <PublicPage title="Terms of use" intro={`Last updated ${POLICIES_UPDATED}. By creating an account or paying, you agree to these terms.`}>
       <Section title="1. Who we are">
         <p>
-          {SITE_NAME} is provided by {SELLER.name}, {SELLER.address} (&ldquo;we&rdquo;). Contact: {SELLER.email}.
+          {SITE_NAME} is provided by {sellerLine()} (&ldquo;we&rdquo;). Contact: {SELLER.email}.
         </p>
       </Section>
       <Section title="2. The service">

@@ -82,9 +82,7 @@ export default function OurStory() {
               Meet Emma
             </h2>
             <p className="mt-3 max-w-2xl leading-relaxed text-muted">
-              Emma is TRINETRA&apos;s interviewer. She is soft-spoken and unhurried, and she reads your resume before she asks anything. She listens
-              to the whole answer, never cuts you short, and repeats back what you said before she asks a follow-up, the way a good interviewer
-              does. She is firm enough to probe and kind enough that you will want to try again.
+              Emma is the interviewer. She asks about your own resume, lets you finish, and follows up on what you said.
             </p>
           </div>
         </section>
@@ -110,7 +108,7 @@ export default function OurStory() {
             Who runs it
           </h2>
           <p className="mt-3 leading-relaxed text-ink/85">
-            TRINETRA is run by {SELLER.name}, {SELLER.address}. You can reach us at{" "}
+            TRINETRA is run by {SELLER.team}. You can reach us at{" "}
             <a className="text-brand hover:underline" href={`mailto:${SELLER.email}`}>
               {SELLER.email}
             </a>{" "}

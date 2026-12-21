@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PublicPage, Section } from "@/components/PublicShell";
-import { SELLER } from "@/lib/seller";
+import { SELLER, sellerLine } from "@/lib/seller";
 
 export const metadata: Metadata = { title: "Contact", description: "How to reach TRINETRA support.", alternates: { canonical: "/contact" } };
 
@@ -21,16 +21,14 @@ export default function ContactPage() {
               <dd>{SELLER.phone}</dd>
             </>
           )}
-          <dt className="text-muted">Address</dt>
-          <dd>
-            {SELLER.name}, {SELLER.address}
-          </dd>
+          <dt className="text-muted">Who we are</dt>
+          <dd>TRINETRA is run by {sellerLine()}.</dd>
         </dl>
         <p>For a payment, include your receipt number (on the Plans page, under Your payments) and the email you signed in with.</p>
       </Section>
       <Section title="Grievance officer">
         <p>
-          For complaints about your personal data or our service, write to our grievance officer, {SELLER.name}, at{" "}
+          For complaints about your personal data or our service, write to our grievance officer{SELLER.name ? `, ${SELLER.name},` : ""} at{" "}
           <a className="text-brand hover:underline" href={`mailto:${SELLER.email}`}>
             {SELLER.email}
           </a>{" "}

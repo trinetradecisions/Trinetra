@@ -37,8 +37,8 @@ export default async function ReceiptPage(props: PageProps<"/billing/receipt/[id
           </div>
           <div className="text-right text-sm">
             <p className="font-semibold">{SITE_NAME}</p>
-            <p>{SELLER.name}</p>
-            <p className="text-muted">{SELLER.address}</p>
+            {SELLER.name && <p>{SELLER.name}</p>}
+            {SELLER.address && <p className="text-muted">{SELLER.address}</p>}
             <p className="text-muted">{SELLER.email}</p>
             {SELLER.gstin && <p className="text-muted">GSTIN {SELLER.gstin}</p>}
           </div>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PublicPage, Section } from "@/components/PublicShell";
-import { POLICIES_UPDATED, SELLER } from "@/lib/seller";
+import { POLICIES_UPDATED, SELLER, sellerLine } from "@/lib/seller";
 import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Privacy policy", alternates: { canonical: "/privacy" } };
@@ -20,7 +20,7 @@ export default function PrivacyPage() {
     <PublicPage title="Privacy policy" intro={`Last updated ${POLICIES_UPDATED}. This explains what ${SITE_NAME} collects, why, who else processes it, and your rights under India's Digital Personal Data Protection Act, 2023.`}>
       <Section title="Who is responsible">
         <p>
-          {SELLER.name}, {SELLER.address}, is the data fiduciary for {SITE_NAME}. Contact and grievance officer: {SELLER.email}.
+          {SITE_NAME}, run by {sellerLine()}, is the data fiduciary. Contact and grievance officer: {SELLER.email}.
         </p>
       </Section>
       <Section title="What we collect">
