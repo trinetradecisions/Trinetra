@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, ButtonLink, Card, PageHeader, RadarChart, ScoreRing, readinessAxes, scoreTone } from "@/components/ui";
 import { loadStudent, recentInterviews } from "@/lib/data";
+import { recencyAvg } from "@/lib/recency";
 import { LEVEL_LABEL } from "@/lib/db";
 import { createClient, getUser } from "@/lib/supabase/server";
 import TrackSwitcher from "@/components/TrackSwitcher";
@@ -49,7 +50,8 @@ export default async function DashboardPage() {
   const apt = readiness?.aptitude ?? null;
   const dom = readiness?.domain ?? null;
   const diag = readiness?.diagnostic ?? apt;
-  const iv = readiness?.interview_avg ?? null;
+  // Live from the interview list so the weighting shows even before the next interview re-saves readiness.
+  const iv = interviews.length ? recencyAvg(interviews.slice(0, 5).map((i) => i.overall)) : (readiness?.interview_avg ?? null);
   const overall = diag == null && iv == null ? null : diag == null ? iv : iv == null ? diag : Math.round(0.4 * diag + 0.6 * iv);
   const level = (readiness?.interview_level ?? 2) as 1 | 2 | 3;
 
@@ -108,7 +110,7 @@ export default async function DashboardPage() {
               {apt == null ? "Take stage 1" : dom == null ? "Take stage 2" : "Retake"}
             </Link>
           </div>
-          <RadarChart axes={readinessAxes(readiness)} size={300} />
+          <RadarChart axes={readinessAxes(readiness && { ...readiness, interview_avg: iv })} size={300} />
           <p className="text-xs text-muted">The red dashed ring is 50, a typical campus pass level.</p>
         </Card>
 
@@ -121,7 +123,7 @@ export default async function DashboardPage() {
           <div className="flex items-end justify-between">
             <div>
               <p className="font-display text-4xl font-medium">{iv ?? "–"}</p>
-              <p className="text-xs text-muted">average of recent interviews</p>
+              <p className="text-xs text-muted">recent average, latest counts most</p>
             </div>
             <span className="text-xs text-muted">{interviews.length} done</span>
           </div>

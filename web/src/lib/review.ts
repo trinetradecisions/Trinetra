@@ -76,7 +76,7 @@ function factsText(i: ReviewInput) {
     i.weakTopics.general.length ? `Weak topics in general aptitude: ${i.weakTopics.general.join(", ")}` : "",
     i.weakTopics.domain.length ? `Weak topics in the domain test: ${i.weakTopics.domain.join(", ")}` : "",
     "",
-    `Mock interviews (${i.interviews.length}):`,
+    `Mock interviews (${i.interviews.length}, newest first; judge the student mainly on the newest, older ones show the trend):`,
     ...i.interviews.slice(0, 3).map((v) => {
       const rp = v.report ?? {};
       return `- Score ${v.overall}/100${rp.verdict ? ` (${rp.verdict})` : ""}${rp.content != null ? `; content ${rp.content}/10, structure ${rp.structure}/10, communication ${rp.communication}/10` : ""}${rp.summary ? `; summary: ${rp.summary.slice(0, 300)}` : ""}${rp.top_fixes?.length ? `; fixes: ${rp.top_fixes.join("; ")}` : ""}${v.weak_areas.length ? `; weak areas: ${v.weak_areas.join(", ")}` : ""}`;

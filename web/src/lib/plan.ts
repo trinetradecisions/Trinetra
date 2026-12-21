@@ -1,6 +1,7 @@
 import "server-only";
 import { loadStudent, profileCompleteness } from "./data";
 import { gapFor, type DreamJob, type Gap } from "./dream-job";
+import { recencyAvg } from "./recency";
 import type { createClient } from "./supabase/server";
 import { istToday, weeklyProgress, type WeeklyPlan, type WeeklyProgress } from "./weekly-plan";
 
@@ -113,7 +114,7 @@ export function buildPlan(d: {
   const gap = d.dream ? gapFor(d.dream.analysis, d.profile, d.experiences, r, d.resumeScore) : null;
   const jobName = d.dream ? d.dream.analysis.title : d.profile?.target_role || "your target role";
   const recent = d.interviews.slice(0, 3);
-  const ivAvg = recent.length ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : null;
+  const ivAvg = recencyAvg(recent);
   const tick = (id: string) => d.ticked.has(id);
 
   const step = (s: Omit<PlanStep, "manual"> & { manual?: boolean }): PlanStep => ({ manual: false, ...s });
@@ -242,7 +243,7 @@ export function buildPlan(d: {
         step({
           id: "interview-ready",
           title: `Average ${TARGET.interview}+ over your last 3 interviews`,
-          detail: ivAvg == null ? "This is the level where most campus interviewers say yes." : `Your average is ${ivAvg}. Read each report's advice before the next one.`,
+          detail: ivAvg == null ? "This is the level where most campus interviewers say yes." : `Your average is ${ivAvg} (your latest counts most). Read each report's advice before the next one.`,
           href: "/reports",
           cta: "My reports",
           done: recent.length >= 3 && (ivAvg ?? 0) >= TARGET.interview,
